@@ -11,7 +11,9 @@
  * Production mode serves every page instantly; `pnpm dev` compiles each page on its
  * first visit, which can take 30–60 s on a slow PC.
  *
- * Flags: --rebuild (force a build), --no-open (don't open the browser).
+ * Flags: --rebuild (force a build), --no-open (don't open the browser),
+ *        --public (also open a free Cloudflare quick tunnel → a public https://….trycloudflare.com link;
+ *                  needs cloudflared installed, no Cloudflare account. The link changes on every start).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -170,6 +172,34 @@ for (let i = 0; i < 120; i++) {
     if (lan.length) console.log(`     On your phone (same Wi-Fi): ${lan.join("  or  ")}`);
     console.log("     The first account you create becomes the admin. Press Ctrl+C here to stop.\n");
     openBrowser();
+    if (args.has("--public")) startTunnel();
     break;
   }
+}
+
+/** Free public link: Cloudflare quick tunnel (https, no account, no open ports on the router). */
+function startTunnel() {
+  const candidates = isWin
+    ? ["C:/Program Files (x86)/cloudflared/cloudflared.exe", "C:/Program Files/cloudflared/cloudflared.exe", "cloudflared"]
+    : ["cloudflared"];
+  const bin = candidates.find((c) => c === "cloudflared" || existsSync(c));
+  if (!env.TRUSTED_IP_HEADER) {
+    say("⚠ set TRUSTED_IP_HEADER=cf-connecting-ip in .env, otherwise all visitors share one login/sign-up rate limit");
+  }
+  const tunnel = spawn(bin, ["tunnel", "--no-autoupdate", "--url", url], { stdio: ["ignore", "pipe", "pipe"] });
+  tunnel.on("error", () =>
+    say("⚠ cloudflared not found. Install it (winget install Cloudflare.cloudflared) for a public link."),
+  );
+  let shown = false;
+  const watch = (chunk) => {
+    const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(String(chunk));
+    if (m && !shown) {
+      shown = true;
+      console.log(`\n  🌍 Public link (works from anywhere, keep this window open): ${m[0]}\n`);
+    }
+  };
+  tunnel.stdout.on("data", watch);
+  tunnel.stderr.on("data", watch);
+  server.on("exit", () => tunnel.kill());
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => tunnel.kill(sig));
 }

@@ -48,6 +48,17 @@ pnpm local          # or double-click start-sahu.cmd on Windows
 - starts it on **http://localhost:3000**, opens the browser and prints the address for your phone (same Wi-Fi)
 - if Sahu AI is already running it just opens the browser, so a second copy never fights over the database
 
+**Public link for free:** double-click `share-sahu.cmd` (or `pnpm local -- --public`). It starts the app and a
+free [Cloudflare quick tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+and prints an `https://….trycloudflare.com` link that works on any phone or PC, anywhere. No Cloudflare account and no
+router setup. Notes: this PC must stay on with the window open; the link changes on every start (for a fixed address,
+use a named tunnel with your own domain); set `TRUSTED_IP_HEADER=cf-connecting-ip` in `.env` so rate limits see each
+visitor's real IP. Anyone with the link can sign up — set Sign-ups to "invite" or "closed" in `/admin` if you want to limit that.
+
+> **Why not Vercel?** Vercel runs short-lived functions: it can't keep the AI model (Ollama, ~4 GB RAM) running, its
+> disk doesn't keep the embedded database or uploads, and a CPU answer (1–4 min) is close to its time limit. Hosting the
+> web part there would need a hosted Postgres and a third-party AI API, which breaks the "self-hosted" rule.
+
 **Open the app → Create account.** The first account becomes the **admin**. For web search without Docker, set
 `SEARCH_PROVIDER=duckduckgo` in `.env` (see 5.2). Stop the app with Ctrl+C in its window.
 
@@ -653,5 +664,5 @@ LICENSES.md            the license of every dependency
 | 7 | Voice (whisper.cpp + Piper) | 🧪 STT + TTS APIs, mic + read-aloud UI, Docker images ✅ (tests; live whisper + Piper round trip; Piper image built) · whisper image build, browser click-through, Hindi voice decision pending |
 | 8 | Admin dashboard | ✅ live-checked 2026-12-12: admin overview, non-admin → 404, consistent DB backup download (`/admin`) |
 | 9 | `sahu-nano` from scratch | 🧪 model code, own tokenizer + training notebook, CPU server ✅ (syntax-checked; not run yet) · Colab training run pending |
-| 10 | Deployment (PC / Oracle Free / HF Space) | |
+| 10 | Deployment (PC / Oracle Free / HF Space) | 🟡 PC + free Cloudflare quick tunnel live-checked 2026-12-12 (`share-sahu.cmd`): public https signup, login, chat (107 s answer streamed fine), Secure cookies. Oracle Free VM / HF Space still to do |
 | 11–18 | Agents, research, vision, MCP, DPO… | |
