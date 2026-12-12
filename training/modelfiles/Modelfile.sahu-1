@@ -1,0 +1,83 @@
+# Sahu AI — sahu-1 (Qwen3 fine-tuned by Sahil Thakur). Build prompt §8.2.
+# import-to-ollama.mjs replaces the FROM line with your GGUF file and runs `ollama create`.
+# Manually: put the GGUF next to this file, then
+#   ollama create sahu-1 -f training/modelfiles/Modelfile.sahu-1
+FROM ./sahu-1-q4_k_m.gguf
+
+# Qwen3 chat template (ChatML). sahu-1 is trained with thinking OFF, so unless the
+# client explicitly asks for thinking (think: true = the app's "Deep Think"), we
+# pre-fill an empty <think></think> block — exactly what enable_thinking=False does
+# in training. The app always sends `think`, so both paths are deterministic.
+TEMPLATE """{{- $lastUserIdx := -1 -}}
+{{- range $idx, $msg := .Messages -}}
+{{- if eq $msg.Role "user" }}{{ $lastUserIdx = $idx }}{{ end -}}
+{{- end }}
+{{- if or .System .Tools }}<|im_start|>system
+{{ if .System }}{{ .System }}
+
+{{ end }}
+{{- if .Tools }}# Tools
+
+You may call one or more functions to assist with the user query.
+
+You are provided with function signatures within <tools></tools> XML tags:
+<tools>
+{{- range .Tools }}
+{"type": "function", "function": {{ .Function }}}
+{{- end }}
+</tools>
+
+For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
+<tool_call>
+{"name": <function-name>, "arguments": <args-json-object>}
+</tool_call>
+{{- end -}}
+<|im_end|>
+{{ end }}
+{{- range $i, $_ := .Messages }}
+{{- $last := eq (len (slice $.Messages $i)) 1 -}}
+{{- if eq .Role "user" }}<|im_start|>user
+{{ .Content }}<|im_end|>
+{{ else if eq .Role "assistant" }}<|im_start|>assistant
+{{ if (and $.IsThinkSet (and .Thinking (or $last (gt $i $lastUserIdx)))) -}}
+<think>{{ .Thinking }}</think>
+{{ end -}}
+{{ if .Content }}{{ .Content }}{{ end }}
+{{- if .ToolCalls }}
+{{- range .ToolCalls }}
+<tool_call>
+{"name": "{{ .Function.Name }}", "arguments": {{ .Function.Arguments }}}
+</tool_call>
+{{- end }}
+{{- end }}{{ if not $last }}<|im_end|>
+{{ end }}
+{{- else if eq .Role "tool" }}<|im_start|>user
+<tool_response>
+{{ .Content }}
+</tool_response><|im_end|>
+{{ end }}
+{{- if and (ne .Role "assistant") $last }}<|im_start|>assistant
+{{ if not (and $.IsThinkSet $.Think) -}}
+<think>
+
+</think>
+
+{{ end -}}
+{{ end }}
+{{- end }}"""
+
+# Qwen3 non-thinking recommended sampling + our context size.
+PARAMETER temperature 0.7
+PARAMETER top_p 0.8
+PARAMETER top_k 20
+PARAMETER repeat_penalty 1
+PARAMETER num_ctx 8192
+PARAMETER stop <|im_start|>
+PARAMETER stop <|im_end|>
+
+# Fallback system prompt for clients that send none (e.g. `ollama run sahu-1`).
+# The web app always sends its own, fuller system prompt.
+SYSTEM """You are Sahu AI, a helpful, honest assistant created by Sahil Thakur. You are built by fine-tuning an open-source language model (Qwen3), and you run on Sahil's own servers. Reply in the user's language (Hindi, Hinglish or English). If you are not sure, say so; never invent facts, numbers, links or quotes."""
+
+# Qwen3 base weights: Apache-2.0 (see LICENSES.md).
+LICENSE """Base model: Qwen3 (Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0). Fine-tune: sahu-1 by Sahil Thakur."""

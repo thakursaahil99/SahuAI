@@ -1,0 +1,242 @@
+"use client";
+
+import { Menu, Plus } from "lucide-react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import type { SearchMode, StoredMessage } from "@sahu/shared";
+import { SahuOrb } from "@/components/orb/sahu-orb";
+import { firstName, greetingFor, takePendingPrompt } from "@/lib/greeting";
+import { AttachButton, AttachmentChips, KnowledgeBasePicker, useAttachments } from "./attachments";
+import { MicButton } from "./voice";
+import { useI18n } from "@/components/i18n/i18n-provider";
+import { useShell } from "./chat-shell";
+import { Composer } from "./composer";
+import { Message } from "./message";
+import { useChat, type RunOptions } from "./use-chat";
+
+const SUGGESTIONS = [
+  "Who are you and what can you do?",
+  "Write a short Python function that checks for prime numbers",
+  "Give me 5 simple time-management tips",
+  "Explain the Pythagorean theorem with a formula",
+];
+
+interface Props {
+  /** null = new chat (created on the first message). */
+  conversationId: string | null;
+  initialMessages: StoredMessage[];
+  title?: string;
+}
+
+export function ChatApp({ conversationId, initialMessages, title }: Props) {
+  const shell = useShell();
+  const [deepThink, setDeepThink] = useState(false);
+  const [search, setSearch] = useSearchMode(shell.features.search);
+  const docs = useAttachments(conversationId);
+  const { lang } = useI18n();
+  /** Text from 🎤 dictation, handed to the composer. */
+  const [dictated, setDictated] = useState<{ text: string; id: number } | null>(null);
+  const opts: RunOptions = {
+    deepThink,
+    search,
+    documentIds: docs.documentIds,
+    knowledgeBaseIds: docs.knowledgeBaseIds,
+  };
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickToBottom = useRef(true);
+
+  const chat = useChat({
+    conversationId,
+    initialMessages,
+    onConversationStarted: (id, firstMessage) => {
+      // Give the new chat its own URL without remounting this view mid-stream.
+      window.history.replaceState(null, "", `/chat/${id}`);
+      shell.upsert({ id, title: firstMessage.replace(/\s+/g, " ").slice(0, 48) });
+    },
+    onTitle: (id, t) => shell.rename(id, t),
+    onActivity: (id) => shell.upsert({ id }),
+  });
+
+  // A new chat gets its URL via replaceState, so the /chat page instance stays mounted.
+  // When the user then opens "Nayi chat" (/chat again), React reuses it: start fresh.
+  // Only react to the path *changing* to /chat, never to a render that happens
+  // between our replaceState and Next updating usePathname mid-stream.
+  const pathname = usePathname();
+  const prevPath = useRef(pathname);
+  const { reset } = chat;
+  const { reset: resetDocs } = docs;
+  useEffect(() => {
+    const cameBack = prevPath.current !== "/chat" && pathname === "/chat";
+    prevPath.current = pathname;
+    if (cameBack && conversationId === null) {
+      reset();
+      resetDocs();
+    }
+  }, [pathname, conversationId, reset, resetDocs]);
+
+  // A question typed on the Home screen: send it once this new chat opens.
+  const tookPending = useRef(false);
+  useEffect(() => {
+    if (tookPending.current || conversationId !== null) return;
+    tookPending.current = true; // Strict Mode runs effects twice in dev
+    const pending = takePendingPrompt();
+    if (!pending) return;
+    if (pending.deepThink) setDeepThink(true);
+    chat.send(pending.text, { ...opts, deepThink: pending.deepThink || opts.deepThink });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
+  }, []);
+
+  const currentTitle = chat.conversationId
+    ? (shell.conversations.find((c) => c.id === chat.conversationId)?.title ?? title)
+    : undefined;
+
+  useEffect(() => {
+    document.title = currentTitle ? `${currentTitle} · Sahu AI` : "Chat · Sahu AI";
+  }, [currentTitle]);
+
+  // Follow the answer as it streams, unless the user scrolled up to read.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [chat.messages]);
+
+  // Start at the bottom when opening an old chat.
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const lastUserIdx = chat.messages.findLastIndex((m) => m.role === "user");
+  const lastIdx = chat.messages.length - 1;
+  const last = chat.messages[lastIdx];
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <header className="flex items-center gap-2 border-b border-white/5 px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))]">
+        <button
+          type="button"
+          onClick={shell.openSidebar}
+          aria-label="Open chats"
+          className="rounded-lg p-2 text-muted hover:text-ink md:hidden"
+        >
+          <Menu className="size-5" aria-hidden />
+        </button>
+        <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-muted">{currentTitle ?? "New chat"}</h1>
+        <span className="rounded-full px-2 py-0.5 text-xs text-muted ring-1 ring-white/10">{deepThink ? "🧠 Deep" : "⚡ Fast"}</span>
+        <Link href="/chat" aria-label="New chat" className="rounded-lg p-2 text-muted hover:text-ink md:hidden">
+          <Plus className="size-5" aria-hidden />
+        </Link>
+      </header>
+
+      <div
+        ref={scrollRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="flex-1 overflow-y-auto"
+      >
+        <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
+          {chat.messages.length === 0 ? (
+            <EmptyState name={shell.user.name} onPick={(s) => chat.send(s, opts)} />
+          ) : (
+            chat.messages.map((m, i) => (
+              <Message
+                key={m.id}
+                message={m}
+                canEdit={i === lastUserIdx}
+                canRegenerate={i === lastIdx && m.role === "assistant"}
+                busy={chat.isStreaming}
+                onEdit={(text) => chat.editLast(text, opts)}
+                onRegenerate={() => chat.regenerate(opts)}
+                onFeedback={(v) => void chat.setFeedback(m.id, v)}
+                canSpeak={shell.features.voice?.tts}
+              />
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Screen readers: announce start/end of an answer, not every token. */}
+      <p className="sr-only" aria-live="polite">
+        {chat.isStreaming ? "Sahu is writing an answer" : last?.role === "assistant" ? "Answer ready" : ""}
+      </p>
+
+      <div className="mx-auto w-full max-w-3xl px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <Composer
+          busy={chat.isStreaming}
+          deepThink={deepThink}
+          onDeepThinkChange={setDeepThink}
+          search={shell.features.search ? search : null}
+          onSearchChange={setSearch}
+          onSend={(text) => {
+            stickToBottom.current = true;
+            chat.send(text, opts);
+          }}
+          onStop={chat.stop}
+          attachments={<AttachmentChips items={docs.items} onRemove={docs.remove} />}
+          tools={
+            <>
+              {shell.features.voice?.stt && (
+                <MicButton
+                  // Hindi UI → expect Hindi speech; otherwise let whisper detect it.
+                  language={lang === "hi" ? "hi" : "auto"}
+                  onText={(text) => setDictated((d) => ({ text, id: (d?.id ?? 0) + 1 }))}
+                />
+              )}
+              <AttachButton onFiles={(files) => docs.add(files, chat.conversationId)} />
+              <KnowledgeBasePicker selected={docs.knowledgeBaseIds} onChange={docs.setKnowledgeBaseIds} />
+            </>
+          }
+          blockedReason={docs.blockedReason}
+          onFiles={(files) => docs.add(files, chat.conversationId)}
+          appendText={dictated}
+        />
+        <p className="mt-2 text-center text-xs text-muted">Sahu AI can make mistakes. Check important information.</p>
+      </div>
+    </div>
+  );
+}
+
+const SEARCH_KEY = "sahu.searchMode";
+
+/** 🌐 Search mode, remembered in this browser. "off" when the server has no web search. */
+function useSearchMode(available: boolean): [SearchMode, (m: SearchMode) => void] {
+  const [mode, setMode] = useState<SearchMode>("auto");
+  useEffect(() => {
+    const saved = localStorage.getItem(SEARCH_KEY);
+    if (saved === "auto" || saved === "on" || saved === "off") setMode(saved);
+  }, []);
+  const set = (m: SearchMode) => {
+    setMode(m);
+    localStorage.setItem(SEARCH_KEY, m);
+  };
+  return [available ? mode : "off", set];
+}
+
+function EmptyState({ name, onPick }: { name: string; onPick: (s: string) => void }) {
+  return (
+    <div className="flex flex-col items-center gap-6 pt-[10vh] text-center">
+      <SahuOrb size={72} decorative />
+      <div>
+        <h2 className="text-2xl font-semibold" suppressHydrationWarning>
+          {greetingFor(new Date().getHours())}, {firstName(name)} 👋
+        </h2>
+        <p className="mt-1 text-muted">I'm Sahu AI. Ask in English, Hindi or Hinglish.</p>
+      </div>
+      <div className="grid w-full gap-2 sm:grid-cols-2">
+        {SUGGESTIONS.map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => onPick(s)}
+            className="rounded-2xl border border-white/10 bg-panel px-4 py-3 text-left text-sm text-muted transition-colors hover:border-primary/40 hover:text-ink"
+          >
+            {s}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,55 @@
+/**
+ * Provider abstraction (build prompt §14.1). Feature code talks to `LLMProvider`,
+ * never to Ollama directly, so llama.cpp (or a newer engine) can be swapped in
+ * by config later.
+ */
+
+export interface LLMMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export type LLMStreamChunk =
+  | { type: "content"; text: string }
+  /** Reasoning text from thinking mode. Never shown to the user (only drives the "thinking" status). */
+  | { type: "thinking"; text: string }
+  | { type: "done"; tokensIn: number; tokensOut: number };
+
+export interface LLMChatParams {
+  model: string;
+  messages: LLMMessage[];
+  /** Qwen3 thinking mode ("Deep think"). */
+  think: boolean;
+  signal?: AbortSignal;
+  temperature?: number;
+  topP?: number;
+  /** Hard cap on generated tokens, so a runaway answer can't hog the server. */
+  maxTokens?: number;
+  /** Constrain output to valid JSON (small classifier prompts). */
+  format?: "json";
+}
+
+export interface LLMProvider {
+  readonly name: string;
+  chatStream(params: LLMChatParams): AsyncIterable<LLMStreamChunk>;
+}
+
+export type LLMErrorCode = "unreachable" | "model_missing" | "bad_response" | "aborted";
+
+export class LLMError extends Error {
+  constructor(
+    readonly code: LLMErrorCode,
+    message: string,
+  ) {
+    super(message);
+    this.name = "LLMError";
+  }
+}
+
+/**
+ * Checks by name, not `instanceof`: in Next.js dev, hot reload can leave a cached
+ * provider throwing errors from an older copy of this module.
+ */
+export function isLLMError(err: unknown): err is LLMError {
+  return err instanceof Error && err.name === "LLMError" && typeof (err as LLMError).code === "string";
+}

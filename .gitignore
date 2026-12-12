@@ -1,0 +1,48 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# next
+.next/
+.next-*/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env / secrets — kabhi commit mat karna
+.env
+.env.*
+!.env.example
+
+# test / coverage
+coverage/
+
+# searxng runtime files (settings.yml commit hota hai)
+infra/searxng/*
+!infra/searxng/settings.yml
+
+# training artifacts (Phase 5+)
+training/**/outputs/
+training/**/*.gguf
+training/**/*.safetensors
+training/modelfiles/.generated/
+training/eval/results/
+# sahu-nano checkpoints + outputs (Phase 9)
+training/**/*.pt
+training/nano/tokenizer.json
+nano-out/
+nano-work/
+
+# uploaded documents (Phase 4, local dev)
+apps/web/data/
+data/uploads/
+
+# backups (Phase 8)
+backups/
+
+# os / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.next-*/

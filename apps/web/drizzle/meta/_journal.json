@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796970613835,
+      "tag": "0000_phase2_auth_chats",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796975601321,
+      "tag": "0001_phase6_user_memories",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796977367142,
+      "tag": "0002_phase4_documents",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796986576222,
+      "tag": "0003_phase8_admin",
+      "breakpoints": true
+    }
+  ]
+}

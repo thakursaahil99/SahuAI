@@ -1,0 +1,191 @@
+# Sahu AI — full self-hosted stack.
+#
+# Run from the repo root (so .env is found):
+#   pnpm stack:up
+#   # = docker compose --env-file .env -f infra/docker-compose.yml up -d --build
+#
+# Security model: ONLY `web` (and optional `caddy`) publish ports, and web binds to
+# 127.0.0.1 by default. Postgres sits on an internal-only network with no internet
+# and no host port. Ollama/SearXNG need outbound internet (model downloads, search
+# engines) but are never published.
+
+name: sahu-ai
+
+x-ollama-image: &ollama-image ${OLLAMA_IMAGE:-ollama/ollama:latest}
+
+services:
+  postgres:
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sahu}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD .env mein set karo}
+      POSTGRES_DB: ${POSTGRES_DB:-sahu}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs only on first start (empty volume): enables pgvector.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [data]
+
+  ollama:
+    image: *ollama-image
+    restart: unless-stopped
+    environment:
+      OLLAMA_KEEP_ALIVE: "-1"          # model RAM mein hi rahe (section 10)
+      OLLAMA_CONTEXT_LENGTH: "8192"    # num_ctx default (section 7)
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+      OLLAMA_MAX_LOADED_MODELS: "2"    # chat + embedding model together
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    networks: [backend]
+
+  # One-shot: downloads the chat + embedding models, then warms the chat model into RAM.
+  # Re-running is cheap — already-downloaded layers are skipped.
+  ollama-pull:
+    image: *ollama-image
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/init/ollama-init.sh"]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3:4b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+    volumes:
+      - ./ollama/init.sh:/init/ollama-init.sh:ro
+    networks: [backend]
+
+  searxng:
+    image: ${SEARXNG_IMAGE:-searxng/searxng:latest}
+    restart: unless-stopped
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?SEARXNG_SECRET .env mein set karo}
+    volumes:
+      - ./searxng:/etc/searxng:rw
+      - searxng-cache:/var/cache/searxng
+    cap_drop: [ALL]
+    cap_add: [CHOWN, SETGID, SETUID]
+    networks: [backend]
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: sahu-ai/web:local
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-sahu}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-sahu}
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_CHAT_MODEL: ${OLLAMA_CHAT_MODEL:-qwen3:4b}
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      SEARXNG_URL: http://searxng:8080
+      # Phase 2: login + saved chats
+      # Empty → the app shows a "setup needed" page instead of login (no crash, other services unaffected).
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      SIGNUP_MODE: ${SIGNUP_MODE:-open}
+      CHAT_DAILY_LIMIT: ${CHAT_DAILY_LIMIT:-60}
+      TRUSTED_IP_HEADER: ${TRUSTED_IP_HEADER:-x-forwarded-for}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      # Phase 4: documents (PDF/DOCX/TXT/MD) + RAG
+      UPLOAD_DIR: /data/uploads
+      RAG_TOP_K: ${RAG_TOP_K:-6}
+      RAG_CONTEXT_TOKENS: ${RAG_CONTEXT_TOKENS:-3000}
+      DOCS_MAX_PER_USER: ${DOCS_MAX_PER_USER:-100}
+      # Phase 7: voice. Empty = off. With `--profile voice` set in .env:
+      #   WHISPER_URL=http://whisper:8080   PIPER_URL=http://piper:5002
+      WHISPER_URL: ${WHISPER_URL:-}
+      PIPER_URL: ${PIPER_URL:-}
+      PIPER_VOICE_EN: ${PIPER_VOICE_EN:-en_US-ljspeech-medium}
+      PIPER_VOICE_HI: ${PIPER_VOICE_HI:-}
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_healthy
+      searxng:
+        condition: service_started
+    networks: [edge, data, backend]
+
+  # ── Phase 7: voice (optional) — `--profile voice` ──
+  # Speech-to-text. Downloads the model once (small ≈ 490 MB, checksum-verified) into a volume.
+  # RAM: base ~0.4 GB, small ~1 GB. CPU: small transcribes ~5 s of speech in ~10 s on 4 threads.
+  whisper:
+    profiles: [voice]
+    build:
+      context: ./whisper
+      args:
+        WHISPER_IMAGE: ${WHISPER_IMAGE:-ghcr.io/ggml-org/whisper.cpp:main}
+    image: sahu-ai/whisper:local
+    restart: unless-stopped
+    environment:
+      WHISPER_MODEL: ${WHISPER_MODEL:-small}
+      WHISPER_THREADS: ${WHISPER_THREADS:-4}
+    volumes:
+      - whisper-models:/models
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  # Text-to-speech: Piper (MIT build) behind our small HTTP wrapper. Voices are baked in at build
+  # time (PIPER_VOICES). Default: public-domain English only — see LICENSES.md → Voices.
+  piper:
+    profiles: [voice]
+    build:
+      context: ./piper
+      args:
+        PIPER_VOICES: ${PIPER_VOICES:-en_US-ljspeech-medium}
+    image: sahu-ai/piper:local
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [backend]
+
+  # Optional local HTTPS reverse proxy: `--profile proxy`. Public URL via Cloudflare Tunnel in Phase 10.
+  caddy:
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    profiles: [proxy]
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [web]
+    networks: [edge]
+
+networks:
+  edge: {}
+  backend: {}
+  data:
+    internal: true   # no internet, no published ports — Postgres only talks to web
+
+volumes:
+  pgdata: {}
+  uploads: {}
+  ollama: {}
+  searxng-cache: {}
+  caddy-data: {}
+  caddy-config: {}
+  whisper-models: {}

@@ -1,0 +1,72 @@
+/*
+ * Sahu AI service worker (build prompt §4.8).
+ *
+ * - Caches the app shell: hashed Next.js assets, icons, fonts, offline page.
+ * - NEVER caches /api/* (chats, auth, streaming) or HTML pages. Pages contain
+ *   private chat content, so navigations are network-only, with offline.html
+ *   as the fallback when there is no connection.
+ * - Versioned cache; old versions are deleted on activate.
+ *
+ * Bump VERSION when this file or offline.html changes.
+ */
+const VERSION = "sahu-shell-v1";
+const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(VERSION)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+/** Immutable, content-hashed or static files: safe to serve cache-first. */
+function isStaticAsset(url) {
+  return (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/icons/") ||
+    /\.(?:woff2?|png|svg|ico|webp)$/.test(url.pathname)
+  );
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return; // we never touch other origins
+  if (url.pathname.startsWith("/api/")) return; // private + live: always network
+
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request).catch(async () => (await caches.match("/offline.html")) || Response.error()),
+    );
+    return;
+  }
+
+  if (isStaticAsset(url)) {
+    event.respondWith(
+      caches.match(request).then(
+        (hit) =>
+          hit ||
+          fetch(request).then((res) => {
+            if (res.ok && res.type === "basic") {
+              const copy = res.clone();
+              caches.open(VERSION).then((cache) => cache.put(request, copy));
+            }
+            return res;
+          }),
+      ),
+    );
+  }
+});

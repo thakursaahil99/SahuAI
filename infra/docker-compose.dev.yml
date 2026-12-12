@@ -1,0 +1,23 @@
+# Local development override: run the backing services in Docker and the Next.js
+# app on your host with hot reload (`pnpm dev`).
+#
+#   pnpm stack:dev   # postgres + ollama + searxng, ports on 127.0.0.1 only
+#   pnpm dev         # http://localhost:3000
+#
+# Ports bind to 127.0.0.1 so nothing is reachable from your LAN.
+# Default Postgres port is 5433 to avoid clashing with a locally installed Postgres.
+
+services:
+  postgres:
+    # Internal-only networks cannot publish ports, so join `backend` too (dev only).
+    networks: [data, backend]
+    ports:
+      - "127.0.0.1:${DEV_POSTGRES_PORT:-5433}:5432"
+
+  ollama:
+    ports:
+      - "127.0.0.1:${DEV_OLLAMA_PORT:-11434}:11434"
+
+  searxng:
+    ports:
+      - "127.0.0.1:${DEV_SEARXNG_PORT:-8888}:8080"

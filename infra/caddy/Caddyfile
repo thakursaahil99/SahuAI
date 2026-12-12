@@ -1,0 +1,18 @@
+# Local HTTPS for Sahu AI. With SITE_ADDRESS=localhost Caddy uses its own local CA
+# (browser trust warning on first visit). With a real domain it gets free
+# Let's Encrypt certs automatically. Hardened config comes in Phase 10.
+{$SITE_ADDRESS:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# SSE streaming (Phase 1) must not be buffered.
+	reverse_proxy web:3000 {
+		flush_interval -1
+	}
+}

@@ -1,0 +1,16 @@
+# Optional NVIDIA GPU for Ollama. Needs:
+#   - Linux: NVIDIA driver + NVIDIA Container Toolkit
+#   - Windows: Docker Desktop (WSL2 backend) + recent NVIDIA Windows driver
+# Use:
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.gpu.yml up -d --build
+# Check: `docker compose ... exec ollama nvidia-smi`, and Ollama logs should mention CUDA.
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

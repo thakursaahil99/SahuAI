@@ -1,0 +1,25 @@
+# Override for machines where Docker Desktop is not allowed to share the project
+# folder (error: "user declined directory sharing"). Replaces every bind mount
+# with a named volume, so nothing on your disk is mounted into a container.
+#
+#   docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml \
+#     -f infra/docker-compose.nobind.yml up -d postgres searxng
+#   # SearXNG needs its settings copied in once (docker cp doesn't use file sharing):
+#   docker cp infra/searxng/settings.yml sahu-ai-searxng-1:/etc/searxng/settings.yml
+#   docker restart sahu-ai-searxng-1
+#
+# Postgres doesn't need infra/postgres/init here: migration 0002 runs
+# `CREATE EXTENSION IF NOT EXISTS vector` itself (the pgvector image ships the extension).
+
+services:
+  postgres:
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+
+  searxng:
+    volumes: !override
+      - searxng-config:/etc/searxng
+      - searxng-cache:/var/cache/searxng
+
+volumes:
+  searxng-config: {}

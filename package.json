@@ -1,0 +1,31 @@
+{
+  "name": "sahu-ai",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Sahu AI — Aapka apna AI. 100% self-hosted assistant (Hindi, Hinglish, English).",
+  "packageManager": "pnpm@12.10.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @sahu/web dev",
+    "build": "pnpm --filter @sahu/web build",
+    "start": "pnpm --filter @sahu/web start",
+    "local": "node infra/scripts/start-local.mjs",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "stack:up": "docker compose --env-file .env -f infra/docker-compose.yml up -d --build",
+    "stack:dev": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d postgres ollama ollama-pull searxng",
+    "stack:down": "docker compose --env-file .env -f infra/docker-compose.yml -f infra/docker-compose.dev.yml down",
+    "stack:ps": "docker compose --env-file .env -f infra/docker-compose.yml ps",
+    "stack:logs": "docker compose --env-file .env -f infra/docker-compose.yml logs -f --tail=100",
+    "health": "bash infra/scripts/healthcheck.sh",
+    "training:data": "node training/scripts/build-data.mjs && node training/scripts/validate-data.mjs",
+    "training:validate": "node training/scripts/validate-data.mjs",
+    "training:notebooks": "node training/scripts/build-notebooks.mjs",
+    "training:draft": "node training/scripts/draft-style.mjs",
+    "training:review": "node training/scripts/review-style.mjs",
+    "training:import": "node training/scripts/import-to-ollama.mjs",
+    "training:eval": "node training/scripts/eval.mjs"
+  }
+}

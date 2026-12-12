@@ -1,0 +1,152 @@
+import { z } from "zod";
+
+/**
+ * Generative UI (build prompt §11.5): the model may answer with a fenced block
+ *
+ *   ```sahu-ui
+ *   { "type": "table", ... }
+ *   ```
+ *
+ * which we render as an interactive component. Only these whitelisted shapes
+ * are accepted; every string is length-capped and rendered as plain text
+ * (never HTML), and links must be http(s). Anything else falls back to code.
+ */
+
+export const GENUI_LANG = "sahu-ui";
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+const optText = (max: number) => z.string().trim().max(max).optional();
+const cell = z.union([z.string().max(200), z.number().finite(), z.null()]);
+const httpUrl = z
+  .string()
+  .url()
+  .refine((u) => /^https?:\/\//i.test(u), "only http(s) links");
+
+export const tableBlock = z.object({
+  type: z.literal("table"),
+  title: optText(120),
+  columns: z.array(text(60)).min(1).max(8),
+  rows: z.array(z.array(cell).max(8)).min(1).max(50),
+});
+
+export const chartBlock = z
+  .object({
+    type: z.literal("chart"),
+    /** "pie" is accepted from the model but drawn as a segmented bar (easier to read). */
+    chart: z.enum(["line", "bar", "pie"]),
+    title: text(120),
+    /** Category labels along the x-axis (or the parts of a pie). */
+    labels: z.array(text(40)).min(1).max(24),
+    series: z
+      .array(z.object({ name: text(40), data: z.array(z.number().finite()).min(1).max(24) }))
+      .min(1)
+      .max(4),
+    /** Unit shown on values, e.g. "₹", "%", "kg". */
+    unit: optText(12),
+    /** Caveat / source note shown under the chart. */
+    note: optText(160),
+  })
+  .refine((c) => c.series.every((s) => s.data.length === c.labels.length), {
+    message: "every series needs one value per label",
+  });
+
+export const stepsBlock = z.object({
+  type: z.literal("steps"),
+  title: optText(120),
+  items: z.array(text(300)).min(1).max(20),
+});
+
+export const comparisonBlock = z.object({
+  type: z.literal("comparison"),
+  title: optText(120),
+  items: z
+    .array(
+      z.object({
+        name: text(60),
+        points: z.array(text(160)).min(1).max(8),
+        verdict: optText(120),
+      }),
+    )
+    .min(2)
+    .max(4),
+});
+
+export const timelineBlock = z.object({
+  type: z.literal("timeline"),
+  title: optText(120),
+  events: z
+    .array(z.object({ date: text(40), title: text(120), detail: optText(300) }))
+    .min(1)
+    .max(20),
+});
+
+export const quizBlock = z.object({
+  type: z.literal("quiz"),
+  title: optText(120),
+  cards: z
+    .array(z.object({ q: text(300), a: text(500) }))
+    .min(1)
+    .max(20),
+});
+
+/** "map-free": place cards with links, no map API (§11.5). */
+export const placesBlock = z.object({
+  type: z.literal("places"),
+  title: optText(120),
+  items: z
+    .array(z.object({ name: text(80), area: optText(80), note: optText(200), url: httpUrl.optional() }))
+    .min(1)
+    .max(12),
+});
+
+export const genUIBlockSchema = z.union([
+  tableBlock,
+  chartBlock,
+  stepsBlock,
+  comparisonBlock,
+  timelineBlock,
+  quizBlock,
+  placesBlock,
+]);
+
+export type GenUIBlock = z.infer<typeof genUIBlockSchema>;
+export type ChartBlock = z.infer<typeof chartBlock>;
+export type TableBlock = z.infer<typeof tableBlock>;
+
+export type ParseResult = { ok: true; block: GenUIBlock } | { ok: false; reason: "json" | "shape" };
+
+/** Parses the body of a ```sahu-ui block. Tolerates a trailing comma-free JSON only. */
+export function parseGenUI(source: string): ParseResult {
+  let json: unknown;
+  try {
+    json = JSON.parse(source.trim());
+  } catch {
+    return { ok: false, reason: "json" };
+  }
+  const parsed = genUIBlockSchema.safeParse(json);
+  return parsed.success ? { ok: true, block: parsed.data } : { ok: false, reason: "shape" };
+}
+
+/** Shared by the table block's "Copy as CSV" and the chart's table view. */
+export function toCsv(columns: string[], rows: (string | number | null)[][]): string {
+  const esc = (v: string | number | null) => {
+    const s = v === null ? "" : String(v);
+    // Quote when needed; neutralise spreadsheet formula injection (=, +, -, @ at the start).
+    const safe = /^[=+\-@]/.test(s) && typeof v === "string" ? `'${s}` : s;
+    return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  return [columns, ...rows].map((r) => r.map(esc).join(",")).join("\n");
+}
+
+/** Short instructions for the system prompt: when and how to emit blocks. */
+export const GENUI_PROMPT = [
+  "Interactive blocks (use ONLY when they clearly help: comparisons, numbers to chart, step lists, timelines, flashcards, place lists).",
+  "Write a short sentence first, then ONE fenced block with language sahu-ui containing a single valid JSON object. No comments in JSON. Never invent data: chart only numbers you were given or are sure of.",
+  'table: {"type":"table","title":"…","columns":["A","B"],"rows":[["x",1],["y",2]]}',
+  'chart: {"type":"chart","chart":"bar"|"line"|"pie","title":"…","labels":["Jan","Feb"],"series":[{"name":"Sales","data":[10,12]}],"unit":"₹"}',
+  'steps: {"type":"steps","title":"…","items":["…","…"]}',
+  'comparison: {"type":"comparison","items":[{"name":"A","points":["…"],"verdict":"…"},{"name":"B","points":["…"]}]}',
+  'timeline: {"type":"timeline","events":[{"date":"1947","title":"…","detail":"…"}]}',
+  'quiz: {"type":"quiz","cards":[{"q":"…","a":"…"}]}',
+  'places: {"type":"places","items":[{"name":"…","area":"…","note":"…"}]}',
+].join("\n");
