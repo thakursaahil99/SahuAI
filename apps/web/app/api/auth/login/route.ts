@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (!body.ok) return body.response;
 
   const env = getEnv();
-  const { loginByIp, loginByEmail } = getAuthLimiters();
+  const { loginByIp, loginByEmail } = getAuthLimiters({ loginFailsPerIp: env.LOGIN_FAILS_PER_IP, signupsPerIpPerHour: env.SIGNUPS_PER_IP_PER_HOUR });
   const ipKey = clientIp(req, env.TRUSTED_IP_HEADER);
   const emailKey = normalizeEmail(body.data.email);
 

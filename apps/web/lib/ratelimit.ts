@@ -96,14 +96,19 @@ const g = globalThis as unknown as {
 
 const MIN = 60_000;
 
-export function getAuthLimiters() {
+/**
+ * Per-IP limits are deliberately generous: mobile carriers (e.g. Jio) and colleges put
+ * thousands of people behind a few shared IPs, so "5 per IP" blocked real users of a
+ * public deployment. Password guessing is still stopped by the per-account limit.
+ */
+export function getAuthLimiters(limits: { loginFailsPerIp?: number; signupsPerIpPerHour?: number } = {}) {
   g.__sahuLimiters ??= {
-    // §12: login 5 per 15 min per IP (failed attempts).
-    loginByIp: new SlidingWindowLimiter(5, 15 * MIN),
-    // Also per account, so rotating IPs can't brute-force one password. Higher, so a
+    // Failed logins per IP per 15 min (§12 asked for 5; raised for shared IPs, see above).
+    loginByIp: new SlidingWindowLimiter(limits.loginFailsPerIp ?? 20, 15 * MIN),
+    // Also per account, so rotating IPs can't brute-force one password. Higher than 5, so a
     // stranger can't easily lock the real owner out.
     loginByEmail: new SlidingWindowLimiter(10, 15 * MIN),
-    signupByIp: new SlidingWindowLimiter(5, 60 * MIN),
+    signupByIp: new SlidingWindowLimiter(limits.signupsPerIpPerHour ?? 30, 60 * MIN),
   };
   return g.__sahuLimiters;
 }

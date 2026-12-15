@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
 
   const env = getEnv();
   const ipKey = clientIp(req, env.TRUSTED_IP_HEADER);
-  const { signupByIp } = getAuthLimiters();
+  const { signupByIp } = getAuthLimiters({ loginFailsPerIp: env.LOGIN_FAILS_PER_IP, signupsPerIpPerHour: env.SIGNUPS_PER_IP_PER_HOUR });
   const limit = signupByIp.check(ipKey);
   if (!limit.ok) {
     return jsonError(429, "Too many sign-ups. Please try again in a little while.", { "Retry-After": String(limit.retryAfterSec) });

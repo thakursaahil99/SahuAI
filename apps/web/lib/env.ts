@@ -90,6 +90,9 @@ const envSchema = z.object({
 
   /** Header carrying the real client IP (for login rate limits). Cloudflare Tunnel: cf-connecting-ip. */
   TRUSTED_IP_HEADER: z.string().trim().toLowerCase().default("x-forwarded-for"),
+  /** Per-IP auth limits (shared mobile/college IPs need room). Per-account login limit stays 10 / 15 min. */
+  LOGIN_FAILS_PER_IP: z.coerce.number().int().min(3).max(1000).default(20),
+  SIGNUPS_PER_IP_PER_HOUR: z.coerce.number().int().min(1).max(10_000).default(30),
 });
 
 export type ServerEnv = z.infer<typeof envSchema>;

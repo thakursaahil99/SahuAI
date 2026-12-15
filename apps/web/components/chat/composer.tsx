@@ -61,6 +61,13 @@ export function Composer({
     }
   }, [appendText]);
 
+  // Text typed before the page finished loading (slow phone + tunnel) is in the box but not in
+  // React state, which would leave Send disabled. Pick it up once, on mount.
+  useEffect(() => {
+    const typed = ref.current?.value;
+    if (typed) setText((t) => t || typed);
+  }, []);
+
   // Auto-grow up to ~8 lines.
   useEffect(() => {
     const el = ref.current;

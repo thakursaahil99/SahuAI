@@ -626,6 +626,7 @@ LICENSES.md            the license of every dependency
 | `/chat` shows "Login isn't set up yet" | Set both `DATABASE_URL` and `AUTH_SECRET` in `.env`, then restart the server |
 | `Invalid server environment — AUTH_SECRET…` | `AUTH_SECRET` must be 32+ characters and not the `change-me…` placeholder from `.env.example`. Use `openssl rand -hex 32` |
 | `[db] migration attempt … failed` in the terminal | Is Postgres running? Are the user/password/port in `DATABASE_URL` right? Fix and restart, or run `pnpm --filter @sahu/web db:migrate` |
+| "Too many sign-ups. Please try again in a little while." | More than `SIGNUPS_PER_IP_PER_HOUR` (default 30) new accounts from one IP in an hour. Raise it in `.env` for a big shared network, or restart the app (limits live in memory) |
 | "Too many failed attempts 🔒" on login | Wait 15 minutes (rate limit). Restarting the server also resets it (limits live in memory) |
 | On a phone (plain-http LAN) login loops back to the login page | The browser blocked the cookie. Use `http://<PC-IP>:3000` consistently (don't mix https and http) |
 | The 🌐 Search button doesn't appear | No search backend: set `SEARCH_PROVIDER=duckduckgo` (no Docker) or start SearXNG and set `SEARXNG_URL`, then restart |
