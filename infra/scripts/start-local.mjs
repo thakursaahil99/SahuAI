@@ -158,7 +158,11 @@ const server = spawn(`pnpm --filter @sahu/web exec next start -p ${port}`, {
   stdio: "inherit",
   shell: true,
 });
-server.on("exit", (code) => process.exit(code ?? 0));
+let serverExited = false;
+server.on("exit", (code) => {
+  serverExited = true;
+  process.exit(code ?? 0);
+});
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => server.kill(sig));
 
 for (let i = 0; i < 120; i++) {
@@ -200,12 +204,12 @@ async function warmUpModel() {
 }
 
 /** Free public link: Cloudflare quick tunnel (https, no account, no open ports on the router). */
-function startTunnel() {
+function startTunnel(attempt = 1) {
   const candidates = isWin
     ? ["C:/Program Files (x86)/cloudflared/cloudflared.exe", "C:/Program Files/cloudflared/cloudflared.exe", "cloudflared"]
     : ["cloudflared"];
   const bin = candidates.find((c) => c === "cloudflared" || existsSync(c));
-  if (!env.TRUSTED_IP_HEADER) {
+  if (attempt === 1 && !env.TRUSTED_IP_HEADER) {
     say("⚠ set TRUSTED_IP_HEADER=cf-connecting-ip in .env, otherwise all visitors share one login/sign-up rate limit");
   }
   const tunnel = spawn(bin, ["tunnel", "--no-autoupdate", "--url", url], { stdio: ["ignore", "pipe", "pipe"] });
@@ -213,8 +217,11 @@ function startTunnel() {
     say("⚠ cloudflared not found. Install it (winget install Cloudflare.cloudflared) for a public link."),
   );
   let shown = false;
+  let log = "";
   const watch = (chunk) => {
-    const m = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/.exec(String(chunk));
+    log = (log + String(chunk)).slice(-4000);
+    // The quick-tunnel address; "api.trycloudflare.com" (Cloudflare's own API) appears in error messages.
+    const m = /https:\/\/(?!api\.)[a-z0-9-]+\.trycloudflare\.com/.exec(String(chunk));
     if (m && !shown) {
       shown = true;
       console.log(`\n  🌍 Public link (works from anywhere, keep this window open): ${m[0]}\n`);
@@ -224,6 +231,14 @@ function startTunnel() {
   };
   tunnel.stdout.on("data", watch);
   tunnel.stderr.on("data", watch);
+  // cloudflared exits when Cloudflare refuses a new quick tunnel (e.g. too many in a short time): retry.
+  tunnel.on("exit", () => {
+    if (shown || serverExited) return;
+    const wait = Math.min(60, 10 * attempt);
+    const reason = /429|Too Many Requests/i.test(log) ? "Cloudflare says too many new links — " : "";
+    say(`⚠ couldn't open the public link (${reason}retrying in ${wait} s)…`);
+    setTimeout(() => startTunnel(attempt + 1), wait * 1000);
+  });
   server.on("exit", () => tunnel.kill());
   for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => tunnel.kill(sig));
 }
