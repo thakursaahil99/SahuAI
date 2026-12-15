@@ -16,6 +16,8 @@ const envSchema = z.object({
   OLLAMA_URL: z.url().default("http://localhost:11434"),
   OLLAMA_CHAT_MODEL: z.string().min(1).default("qwen3:4b"),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("nomic-embed-text"),
+  /** Keep the (small) embedding model on the CPU so a small GPU's memory goes to the chat model. */
+  OLLAMA_EMBED_ON_CPU: z.preprocess(emptyAsUndefined, z.enum(["true", "false"]).default("true")).transform((v) => v === "true"),
   /** Optional until Phase 3 (web search). Without it the SearXNG checks are skipped. */
   SEARXNG_URL: z.preprocess(emptyAsUndefined, z.url().optional()),
   /** auto = SearXNG if SEARXNG_URL is set, else off · duckduckgo = no-Docker search (see lib/search/provider.ts). */

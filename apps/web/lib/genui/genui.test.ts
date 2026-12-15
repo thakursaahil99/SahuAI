@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { wantsInteractiveBlock } from "./schema";
 import { Markdown } from "@/components/chat/markdown";
 import { buildSystemPrompt } from "@/lib/llm/system-prompt";
 import { foldParts, formatValue, niceTicks } from "./scale";
@@ -128,5 +129,15 @@ describe("helpers", () => {
     const base = { now: new Date(), timeZone: "Asia/Kolkata", fineTuned: false };
     expect(buildSystemPrompt({ ...base, genUI: true })).toContain(GENUI_PROMPT);
     expect(buildSystemPrompt(base)).not.toContain("sahu-ui");
+  });
+});
+
+
+describe("wantsInteractiveBlock", () => {
+  it("offers cards only when the message asks for something they help with", () => {
+    for (const m of ["Compare iPhone vs Pixel", "chai banane ka tarika batao", "Steps to make a resume", "History of the Mughal empire timeline", "Make a quiz on planets", "best places to visit in Jaipur", "दिल्ली में घूमने की जगह"])
+      expect(wantsInteractiveBlock(m), m).toBe(true);
+    for (const m of ["hi", "Name three Indian states in one line.", "What is the capital of Rajasthan?", "tum kaun ho", "Translate 'thank you' to Hindi"])
+      expect(wantsInteractiveBlock(m), m).toBe(false);
   });
 });

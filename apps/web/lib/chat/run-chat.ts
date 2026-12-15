@@ -6,6 +6,7 @@ import { formatSourcesForPrompt, type SearchStatus, type WebSearchResult } from 
 import { formatDocumentsForPrompt, type RetrievedPassage } from "@/lib/rag/retrieve";
 import { createThinkFilter } from "@/lib/llm/think-filter";
 import { isLLMError, type LLMMessage, type LLMProvider } from "@/lib/llm/types";
+import { wantsInteractiveBlock } from "@/lib/genui/schema";
 import { generateTitle } from "./title";
 
 /**
@@ -186,18 +187,22 @@ export function createChatStream(
 
         // ── fit documents + web sources into the context window (§7: num_ctx 8192) ──
         const mode = turn.deepThink ? MODES.deep : MODES.fast;
+        // Room kept free for the answer. A small context (OLLAMA_NUM_CTX=4096, ~2× faster on a
+        // 4 GB GPU) can't spare 2048 tokens and still fit web/document sources, so cap it there;
+        // with 8192 this stays mode.maxTokens. num_predict (the real output limit) is unchanged.
+        const outputReserve = Math.min(mode.maxTokens, Math.max(1024, Math.floor(deps.numCtx * 0.3)));
         const promptBase: SystemPromptInput = {
           now: now(),
           timeZone: deps.timeZone,
           fineTuned: deps.fineTuned,
           userName: turn.userName,
           memories: turn.memories,
-          genUI: true,
+          genUI: wantsInteractiveBlock(turn.message),
           web,
         };
         // Room left after the answer, the bare system prompt, the message and a little history.
         const available =
-          deps.numCtx - mode.maxTokens - estimateTokens(buildSystemPrompt(promptBase)) - estimateTokens(turn.message) - 300;
+          deps.numCtx - outputReserve - estimateTokens(buildSystemPrompt(promptBase)) - estimateTokens(turn.message) - 300;
         let documentsBlock: string | undefined;
         if (passages.length) {
           const docBudget = Math.min(deps.ragContextTokens ?? 3000, webResult ? Math.floor(available * 0.55) : available);
@@ -229,7 +234,7 @@ export function createChatStream(
           history: turn.history,
           user: turn.message,
           numCtx: deps.numCtx,
-          reserveForOutput: mode.maxTokens,
+          reserveForOutput: outputReserve,
         });
 
         const filter = createThinkFilter();

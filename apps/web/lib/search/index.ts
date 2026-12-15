@@ -49,6 +49,7 @@ export function getEmbedder(): EmbeddingProvider {
     model: env.OLLAMA_EMBED_MODEL,
     keepAlive: env.OLLAMA_KEEP_ALIVE,
     fetch: slowFetch,
+    cpuOnly: env.OLLAMA_EMBED_ON_CPU,
   });
   return g.__sahuEmbedder;
 }

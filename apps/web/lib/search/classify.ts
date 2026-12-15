@@ -72,6 +72,12 @@ export async function decideSearch(
       ? { search: true, query: searchQueryFrom(message), by: "fallback" }
       : { search: false, query: "", by: "fallback" };
 
+  // A model that always reasons would spend 10–20 s thinking about this yes/no question
+  // before the real answer even starts: use the instant keyword rules instead.
+  if (await deps.provider.alwaysThinks?.(deps.model).catch(() => false)) {
+    return { ...fallback(), by: "rule" };
+  }
+
   const context = recent
     .slice(-4)
     .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content.slice(0, 300)}`)

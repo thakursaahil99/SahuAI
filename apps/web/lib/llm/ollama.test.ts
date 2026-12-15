@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORCED_THINKING_HEADROOM, createOllamaProvider, createThinkingProbe, readNdjson } from "./ollama";
+import { BRIEF_REASONING, FORCED_THINKING_HEADROOM, createOllamaProvider, createThinkingProbe, readNdjson, withBriefReasoning } from "./ollama";
 import { LLMError, type LLMStreamChunk } from "./types";
 
 /** Builds a streaming Response whose body arrives in the given raw pieces. */
@@ -145,6 +145,36 @@ describe("thinking-only models", () => {
     const chunks = await collect(provider.chatStream(params));
     expect(sent).toHaveProperty("think", true);
     expect(chunks.filter((c) => c.type === "content")).toEqual([{ type: "content", text: "hi" }]);
+  });
+
+  it("asks forced thinkers to keep reasoning short, but never when Deep Think was requested", async () => {
+    const sent: { messages: { role: string; content: string }[] }[] = [];
+    const make = (alwaysThinks: boolean) =>
+      createOllamaProvider({
+        baseUrl: "http://o",
+        numCtx: 8192,
+        keepAlive: -1,
+        alwaysThinks: async () => alwaysThinks,
+        fetch: (async (_u: string, init: RequestInit) => {
+          sent.push(JSON.parse(String(init.body)));
+          return streamResponse([line({ message: { content: "ok" }, done: true })]);
+        }) as typeof fetch,
+      });
+    const withSystem = { ...params, messages: [{ role: "system" as const, content: "You are Sahu." }, ...params.messages] };
+    await collect(make(true).chatStream(withSystem));
+    await collect(make(true).chatStream({ ...withSystem, think: true }));
+    await collect(make(false).chatStream(withSystem));
+    expect(sent[0]!.messages[0]!.content).toBe(`You are Sahu.\n\n${BRIEF_REASONING}`);
+    expect(sent[1]!.messages[0]!.content).toBe("You are Sahu.");
+    expect(sent[2]!.messages[0]!.content).toBe("You are Sahu.");
+    expect(withSystem.messages[0]!.content).toBe("You are Sahu."); // caller's array untouched
+  });
+
+  it("adds a system message for the reasoning budget when there is none", () => {
+    expect(withBriefReasoning([{ role: "user", content: "hi" }])).toEqual([
+      { role: "system", content: BRIEF_REASONING },
+      { role: "user", content: "hi" },
+    ]);
   });
 
   it("gives forced reasoning its own token room, so a small answer budget isn't used up by thinking", async () => {

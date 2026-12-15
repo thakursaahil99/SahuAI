@@ -78,12 +78,40 @@ export function fromStored(m: StoredMessage): UIMessage {
   };
 }
 
+const RECOVER_POLL_MS = 3000;
+const RECOVER_MAX_MS = 6 * 60_000;
+
+/**
+ * After a dropped connection: polls the conversation until the server has saved the answer.
+ * Returns null if it never shows up (or the user stopped / left).
+ */
+async function recoverSavedAnswer(conversationId: string, messageId: string, signal: AbortSignal): Promise<UIMessage | null> {
+  const deadline = Date.now() + RECOVER_MAX_MS;
+  while (Date.now() < deadline && !signal.aborted) {
+    await new Promise((r) => setTimeout(r, RECOVER_POLL_MS));
+    if (signal.aborted) return null;
+    try {
+      const res = await apiFetch(`/api/conversations/${conversationId}`, { cache: "no-store", signal });
+      if (res.status === 404) return null; // conversation deleted
+      if (!res.ok) continue;
+      const body = (await res.json()) as { messages?: StoredMessage[] };
+      const saved = body.messages?.find((m) => m.id === messageId);
+      if (saved) return fromStored(saved);
+    } catch {
+      /* still offline: keep trying */
+    }
+  }
+  return null;
+}
+
 export function useChat(opts: { conversationId: string | null; initialMessages: StoredMessage[] } & ChatCallbacks) {
   const [messages, setMessagesState] = useState<UIMessage[]>(() => opts.initialMessages.map(fromStored));
   const [isStreaming, setStreaming] = useState(false);
   // Mirror of `messages` so callbacks can read the latest list synchronously.
   const messagesRef = useRef<UIMessage[]>(messages);
   const abortRef = useRef<AbortController | null>(null);
+  /** Server id of the answer being generated, so Stop can cancel it on the server. */
+  const activeServerIdRef = useRef<string | null>(null);
   const conversationIdRef = useRef<string | null>(opts.conversationId);
   // Latest callbacks without re-creating every handler.
   const cbRef = useRef<ChatCallbacks>(opts);
@@ -123,6 +151,9 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
 
       let outcome: { state: MessageState; error?: string; stats?: UIMessage["stats"] } | null = null;
       let finalized = false;
+      /** Set once the server has accepted the turn (meta event): the answer is then saved even if we disconnect. */
+      let assistantServerId: string | undefined;
+      let dropped = false;
       /** Ends the answer in the UI. Runs at `done` (the stream stays open for the title) or at stream end. */
       const finalize = () => {
         if (finalized) return;
@@ -137,6 +168,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
         patch(assistantId, (m) => ({ ...m, ...final, step: undefined, queuePosition: undefined }));
         if (abortRef.current === ac) {
           abortRef.current = null;
+          activeServerIdRef.current = null;
           setStreaming(false);
         }
         const cid = conversationIdRef.current;
@@ -170,6 +202,8 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
               conversationIdRef.current = e.data.conversationId;
               patch(userId, (m) => ({ ...m, serverId: e.data.userMessageId }));
               patch(assistantId, (m) => ({ ...m, serverId: e.data.messageId }));
+              assistantServerId = e.data.messageId;
+              activeServerIdRef.current = e.data.messageId;
               if (isNew) cbRef.current.onConversationStarted?.(e.data.conversationId, text);
               break;
             }
@@ -212,7 +246,11 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
         }
         parser.end();
       } catch (err) {
-        if (!ac.signal.aborted && !finalized) {
+        if (!ac.signal.aborted && !finalized && assistantServerId && conversationIdRef.current) {
+          // The connection dropped mid-answer (phone locked, network switch…). The server keeps
+          // going and saves the answer: fetch it instead of showing an error.
+          dropped = true;
+        } else if (!ac.signal.aborted && !finalized) {
           outcome = {
             state: "error",
             error:
@@ -222,6 +260,16 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           };
         }
       } finally {
+        if (dropped) {
+          flushTokens();
+          const found = await recoverSavedAnswer(conversationIdRef.current!, assistantServerId!, ac.signal);
+          if (found) {
+            outcome = { state: found.state, stats: found.stats };
+            patch(assistantId, (m) => ({ ...m, content: found.content, sources: found.sources, docSources: found.docSources }));
+          } else if (!ac.signal.aborted) {
+            outcome = { state: "error", error: "The connection dropped and the answer couldn't be loaded — please try again." };
+          }
+        }
         finalize();
       }
     },
@@ -256,7 +304,19 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
     [run, setMessages],
   );
 
-  const stop = useCallback(() => abortRef.current?.abort(), []);
+  /** Stop button: cancel on the server too (a plain disconnect no longer stops the answer). */
+  const stop = useCallback(() => {
+    const messageId = activeServerIdRef.current;
+    if (messageId) {
+      void apiFetch("/api/chat/stop", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messageId }),
+        keepalive: true,
+      }).catch(() => {});
+    }
+    abortRef.current?.abort();
+  }, []);
 
   /** Back to an empty new chat (used when "Nayi chat" lands on this same view). */
   const reset = useCallback(() => {

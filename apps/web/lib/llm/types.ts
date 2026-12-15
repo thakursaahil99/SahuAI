@@ -32,6 +32,12 @@ export interface LLMChatParams {
 export interface LLMProvider {
   readonly name: string;
   chatStream(params: LLMChatParams): AsyncIterable<LLMStreamChunk>;
+  /**
+   * True when this model reasons before every answer even if `think` is false
+   * (e.g. Qwen3 "Thinking" builds). Small helper calls (search check, title) are
+   * then skipped in favour of instant rules, because each would cost a full think.
+   */
+  alwaysThinks?(model: string): Promise<boolean>;
 }
 
 export type LLMErrorCode = "unreachable" | "model_missing" | "bad_response" | "aborted";

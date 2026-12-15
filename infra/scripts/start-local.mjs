@@ -173,7 +173,29 @@ for (let i = 0; i < 120; i++) {
     console.log("     The first account you create becomes the admin. Press Ctrl+C here to stop.\n");
     openBrowser();
     if (args.has("--public")) startTunnel();
+    void warmUpModel();
     break;
+  }
+}
+
+/**
+ * Loads the chat model into memory now, with the same num_ctx the app uses (a different
+ * value would make Ollama reload it), so the first visitor doesn't wait ~20 s for it.
+ */
+async function warmUpModel() {
+  try {
+    await fetch(`${ollama}/api/generate`, {
+      method: "POST",
+      body: JSON.stringify({
+        model: env.OLLAMA_CHAT_MODEL || "qwen3:4b",
+        keep_alive: env.OLLAMA_KEEP_ALIVE ? (Number.isNaN(Number(env.OLLAMA_KEEP_ALIVE)) ? env.OLLAMA_KEEP_ALIVE : Number(env.OLLAMA_KEEP_ALIVE)) : -1,
+        options: { num_ctx: Number(env.OLLAMA_NUM_CTX || 8192) },
+      }),
+      signal: AbortSignal.timeout(180_000),
+    });
+    say("model loaded and ready ✅");
+  } catch {
+    /* Ollama not running: chat will say so */
   }
 }
 

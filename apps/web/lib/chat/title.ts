@@ -39,6 +39,9 @@ export async function generateTitle(
   answer: string,
   parentSignal: AbortSignal,
 ): Promise<string | null> {
+  // Always-thinking models would keep the GPU busy for 10+ s per title, delaying the user's
+  // next message: keep the instant fallback title (start of the message) instead.
+  if (await deps.provider.alwaysThinks?.(deps.model).catch(() => false)) return null;
   const signal = AbortSignal.any([parentSignal, AbortSignal.timeout(TITLE_TIMEOUT_MS)]);
   const release = await deps.queue.acquire(signal);
   try {

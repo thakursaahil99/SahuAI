@@ -36,6 +36,20 @@ interface OllamaChunk {
  */
 export const FORCED_THINKING_HEADROOM = 3072;
 
+/**
+ * Added to the system prompt of models that think even when not asked to. Measured on
+ * qwen3:4b (Thinking 2507, GTX 1050 Ti): "hi" went from 27 s to 8 s and a simple fact
+ * from 16 s to 7 s, with the same answers. Deep Think (think: true) never gets it.
+ */
+export const BRIEF_REASONING =
+  "Reasoning budget: think in at most 2 short sentences, then answer immediately. For greetings and simple facts, do not deliberate at all.";
+
+export function withBriefReasoning(messages: LLMChatParams["messages"]): LLMChatParams["messages"] {
+  const [first, ...rest] = messages;
+  if (first?.role === "system") return [{ ...first, content: `${first.content}\n\n${BRIEF_REASONING}` }, ...rest];
+  return [{ role: "system", content: BRIEF_REASONING }, ...messages];
+}
+
 export function createOllamaProvider(opts: OllamaProviderOptions): LLMProvider {
   const f = opts.fetch ?? fetch;
   const alwaysThinks = opts.alwaysThinks ?? createThinkingProbe(opts.baseUrl, f);
@@ -62,7 +76,7 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LLMProvider {
       params.maxTokens !== undefined && forced ? params.maxTokens + FORCED_THINKING_HEADROOM : params.maxTokens;
     const body: Record<string, unknown> = {
       model: params.model,
-      messages: params.messages,
+      messages: forced ? withBriefReasoning(params.messages) : params.messages,
       stream: true,
       think,
       keep_alive: opts.keepAlive,
@@ -110,7 +124,7 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LLMProvider {
     throw new LLMError("bad_response", "Ollama stream ended without done=true");
   }
 
-  return { name: "ollama", chatStream };
+  return { name: "ollama", chatStream, alwaysThinks };
 }
 
 /**

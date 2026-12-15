@@ -26,6 +26,7 @@ import { prepareMemories } from "@/lib/memory/turn";
 import { getUserConcurrency } from "@/lib/ratelimit";
 import { attachDocumentsToConversation, documentsForTurn } from "@/lib/rag/repo";
 import { pageHints, retrievalQuery, retrievePassages } from "@/lib/rag/retrieve";
+import { registerGeneration, unregisterGeneration } from "@/lib/chat/active";
 import { getEmbedder } from "@/lib/search";
 
 export const runtime = "nodejs";
@@ -109,9 +110,10 @@ export async function POST(req: NextRequest) {
     });
     const previousUserMessage = [...history].reverse().find((m) => m.role === "user")?.content;
 
-    // Stop generating as soon as the browser disconnects or presses Stop.
+    // Only the Stop button (POST /api/chat/stop) cancels. A dropped connection does not:
+    // the answer is finished and saved, and the app fetches it (see lib/chat/active.ts).
     const abort = new AbortController();
-    req.signal.addEventListener("abort", () => abort.abort(), { once: true });
+    registerGeneration(assistantMessageId, user.id, abort);
 
     const provider = getLLMProvider();
     const queue = getGenerationQueue();
@@ -182,7 +184,10 @@ export async function POST(req: NextRequest) {
         onTitle: async (title) => {
           await renameConversation(db, user.id, conversationId, title);
         },
-        onClose: releaseUserSlot,
+        onClose: () => {
+          unregisterGeneration(assistantMessageId);
+          releaseUserSlot();
+        },
       },
     );
     handedOff = true;

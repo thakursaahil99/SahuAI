@@ -19,6 +19,11 @@ export function createOllamaEmbedder(opts: {
   fetch?: typeof fetch;
   /** Inputs per request; keeps a single request from hogging a CPU box. */
   batchSize?: number;
+  /**
+   * Run the embedding model on the CPU (Ollama num_gpu: 0). nomic-embed-text is tiny and
+   * fast on a CPU; keeping it off a small GPU leaves that memory to the chat model.
+   */
+  cpuOnly?: boolean;
 }): EmbeddingProvider {
   const f = opts.fetch ?? fetch;
   const batch = opts.batchSize ?? 32;
@@ -35,7 +40,13 @@ export function createOllamaEmbedder(opts: {
           res = await f(`${opts.baseUrl}/api/embed`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ model: opts.model, input, keep_alive: opts.keepAlive, truncate: true }),
+            body: JSON.stringify({
+              model: opts.model,
+              input,
+              keep_alive: opts.keepAlive,
+              truncate: true,
+              ...(opts.cpuOnly && { options: { num_gpu: 0 } }),
+            }),
             signal,
           });
         } catch (err) {

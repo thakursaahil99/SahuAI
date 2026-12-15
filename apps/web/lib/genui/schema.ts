@@ -139,6 +139,18 @@ export function toCsv(columns: string[], rows: (string | number | null)[][]): st
 }
 
 /** Short instructions for the system prompt: when and how to emit blocks. */
+/**
+ * Only offer interactive blocks when the message asks for something they help with.
+ * The block instructions cost ~300 prompt tokens per message, and a small model given
+ * them on every turn tends to add a long JSON card to simple answers (slow to generate).
+ */
+const INTERACTIVE_HINT =
+  /\b(compare|comparison|vs\.?|versus|difference|differences|better|table|chart|graph|plot|statistics?|stats|data|percent(age)?|steps?|step[- ]by[- ]step|how (to|do|can)|guide|process|procedure|recipe|timeline|history|histor(y|ical)|events?|quiz|flash ?cards?|test me|places?|visit|itinerary|trip|tour|top \d+|list|ranking|tulna|fark|antar|kaise|tarika|tareeka|vidhi|itihas|ghumne|jagah|sawal)\b|तुलना|अंतर|फर्क|कैसे|तरीका|विधि|इतिहास|घूमने|जगह|सूची|तालिका|चार्ट|प्रश्नोत्तरी/i;
+
+export function wantsInteractiveBlock(message: string): boolean {
+  return INTERACTIVE_HINT.test(message);
+}
+
 export const GENUI_PROMPT = [
   "Interactive blocks (use ONLY when they clearly help: comparisons, numbers to chart, step lists, timelines, flashcards, place lists).",
   "Write a short sentence first, then ONE fenced block with language sahu-ui containing a single valid JSON object. No comments in JSON. Never invent data: chart only numbers you were given or are sure of.",
