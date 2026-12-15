@@ -46,3 +46,5 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 .next-*/
+# current public tunnel link (changes on every start)
+public-url.txt

@@ -196,6 +196,8 @@ function startTunnel() {
     if (m && !shown) {
       shown = true;
       console.log(`\n  🌍 Public link (works from anywhere, keep this window open): ${m[0]}\n`);
+      // The link changes on every start: keep the current one in a file too (gitignored).
+      writeFileSync(path.join(repoRoot, "public-url.txt"), `${m[0]}\n`);
     }
   };
   tunnel.stdout.on("data", watch);
