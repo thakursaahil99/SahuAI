@@ -1,3 +1,4 @@
+import { refuseIfHarmful } from "@/lib/guard/http";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
@@ -32,6 +33,8 @@ export async function POST(req: NextRequest) {
   if (!auth.ok) return auth.response;
   const body = await parseBody(req, createSchema);
   if (!body.ok) return body.response;
+  const refused = refuseIfHarmful(body.data.question, auth.user.id);
+  if (refused) return refused;
   if (!isSearchConfigured()) return jsonError(503, "Web search is turned off on this server, so research can't run.");
   try {
     const db = getDb();

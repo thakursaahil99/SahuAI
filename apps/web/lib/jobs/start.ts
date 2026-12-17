@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db/client";
+import { installGuardLog } from "@/lib/guard/log";
 import { claimDueSchedules } from "@/lib/schedules/repo";
 import { getJobRunner } from "./index";
 
@@ -6,6 +7,7 @@ const g = globalThis as unknown as { __sahuScheduler?: ReturnType<typeof setInte
 
 /** Server start: run jobs that were queued or interrupted by a restart, then check scheduled tasks every minute. */
 export async function startJobs(): Promise<void> {
+  installGuardLog(getDb);
   const runner = getJobRunner();
   const n = await runner.resume();
   if (n) console.log(`[jobs] resumed ${n} background job(s)`);

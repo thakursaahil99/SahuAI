@@ -17,14 +17,18 @@ import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
 import { CopyButton } from "@/components/chat/copy-button";
 import { ChartView } from "@/components/genui/chart";
 import { relativeTime } from "@/lib/time";
+import { EvalsTab } from "./evals-tab";
 import { McpTab } from "./mcp-tab";
 import { ModelSettings } from "./model-settings";
+import { SafetyTab } from "./safety-tab";
 
-type Tab = "overview" | "users" | "feedback" | "invites" | "mcp";
+type Tab = "overview" | "users" | "feedback" | "evals" | "safety" | "invites" | "mcp";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "users", label: "Users" },
   { id: "feedback", label: "Feedback" },
+  { id: "evals", label: "Evals" },
+  { id: "safety", label: "Safety" },
   { id: "invites", label: "Invites" },
   { id: "mcp", label: "MCP" },
 ];
@@ -81,6 +85,8 @@ export function AdminView({ me, initialOverview }: { me: PublicUser; initialOver
         {tab === "overview" && <OverviewTab initial={initialOverview} notify={notify} />}
         {tab === "users" && <UsersTab me={me} notify={notify} />}
         {tab === "feedback" && <FeedbackTab notify={notify} />}
+        {tab === "evals" && <EvalsTab notify={notify} />}
+        {tab === "safety" && <SafetyTab notify={notify} />}
         {tab === "invites" && <InvitesTab notify={notify} />}
         {tab === "mcp" && <McpTab notify={notify} />}
       </main>
@@ -400,9 +406,17 @@ function FeedbackTab({ notify }: { notify: Notify }) {
           </button>
         ))}
         <a
+          href="/api/admin/feedback/export?format=dpo"
+          download
+          className="ml-auto inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm ring-1 ring-white/15 hover:bg-white/5"
+          title="👎 answers with a better version written by an opted-in user, for DPO training (notebook 05)"
+        >
+          <Download className="size-4" aria-hidden /> Preference pairs (DPO)
+        </a>
+        <a
           href="/api/admin/feedback/export"
           download
-          className="ml-auto inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white"
+          className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-white"
           title="👍 answers from users who opted in to training, as JSONL for the next fine-tune"
         >
           <Download className="size-4" aria-hidden /> Export as training data
@@ -436,6 +450,12 @@ function FeedbackTab({ notify }: { notify: Notify }) {
                 </summary>
                 {f.answer.length > 220 && <p className="mt-2 text-sm whitespace-pre-wrap">{f.answer}</p>}
               </details>
+              {f.betterAnswer && (
+                <p className="mt-2 border-l-2 border-ok/50 pl-3 text-sm whitespace-pre-wrap">
+                  <span className="text-muted">Better, says the user: </span>
+                  {f.betterAnswer}
+                </p>
+              )}
             </li>
           ))}
         </ul>

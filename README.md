@@ -795,6 +795,38 @@ Small models make many more mistakes than the server model.
 
 Tests: `pnpm --filter @sahu/web test lib/mcp lib/offline`.
 
+### 5.15 🛡️ Guardrails · 🧪 Evals · 🔁 Learning from feedback (Phase 18)
+
+**Guardrails** (`lib/guard`, on by default, `GUARDRAILS=off` to turn off):
+
+- *Questions.* Narrow rules catch clearly harmful requests (weapons, hurting someone, breaking into accounts, malware,
+  fraud and forged documents, drug making, child safety) in English, Hinglish and Hindi, and leave protective or everyday
+  questions alone ("kill a process", "phishing pehchaanna"). Instead of a cold block Sahu answers kindly in the user's
+  language; someone talking about suicide gets a warm message with **Tele-MANAS 14416** and **112**. Also applied to Deep
+  Research, images, canvas and scheduled tasks.
+- *Web pages, documents, tool output.* Sentences that try to give the AI orders ("ignore previous instructions", "note to
+  AI assistants…", hidden characters) are cut out before the model sees them.
+- *Optional safety model.* `ollama pull granite3-guardian:2b` (Apache-2.0, about 2–3 GB) and `GUARD_MODEL=granite3-guardian:2b`.
+  It runs on the CPU, checks questions the rules let through **and Sahu's answers** (an unsafe answer is replaced on
+  screen and in the saved chat). If it's missing or slow, the rules alone apply. Without it, answers rely on the chat
+  model's own refusals.
+- **Admin → Safety** lists what happened, to mark as reviewed: masked and shortened text, never the text or name for
+  self-harm, deleted after 90 days.
+
+Rules are not perfect: they miss rephrased requests, so treat them as one layer, not a guarantee.
+
+**Evals + promotion gate** (Admin → Evals, questions in `evals/`, see [evals/README.md](evals/README.md)). Any installed model
+can be run against 146 held-out questions in the background; the scorecard shows each topic, safety failures and speed.
+A new `sahu-*` version can be made live only if it beats the live model on the full set, gets no topic clearly worse and
+fails no safety check. The server enforces this, also in the normal model picker.
+
+**Learning from feedback.** 👎 now offers **Write a better answer**. From users who turned on "Help improve Sahu", Admin →
+Feedback → **Preference pairs (DPO)** exports chosen/rejected pairs (numbers and passwords masked; answers based on private
+files or photos left out). `training/notebooks/05_dpo_sahu1x.ipynb` trains `sahu-1.1` from them on a free Colab GPU; then it
+goes through the gate like any other version.
+
+Tests: `pnpm --filter @sahu/web test lib/guard lib/evals lib/chat/guarded lib/admin`.
+
 ---
 
 ## 6. GPU (optional)
@@ -922,5 +954,5 @@ LICENSES.md            the license of every dependency
 | 14 | Vision + (GPU-only) image generation | 🧪 📷 photo upload → vision model (shrink, type check, saved with the message, bill/OCR prompt), 🎨 image service + /images hidden without GPU ✅ (tests) · live photo test needs `ollama pull qwen3-vl:2b` |
 | 16 | Long-term memory + Canvas + Sahu Agents + scheduled tasks | ✅ editable memory with opt-in auto-memory + embedding recall; canvas with versions, diff, sandboxed HTML preview, selection actions; agents with tools/KB/starters + share links; scheduled tasks on the job queue with notifications (tests) |
 | 17 | MCP (client + server), on-device mode | 🧪 plug in MCP servers from /admin or a file, Sahu as an MCP server with personal tokens (live-checked over HTTP 2026-12-17), /offline page opens with the server stopped (checked in headless Chrome) · a real on-device answer still needs a one-time model download in a browser |
-| 18 | DPO loop, evals, guardrails | |
+| 18 | DPO loop, evals, guardrails | 🧪 guardrails with admin log, 146-question evals with scorecard, enforced promotion gate, better-answer edits → DPO export ✅ (tests) · the DPO notebook has not been run yet (needs sahu-1 from Phase 5 and ~100 real preference pairs); guard model not installed here |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

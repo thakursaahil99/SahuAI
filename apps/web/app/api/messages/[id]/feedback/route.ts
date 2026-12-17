@@ -7,7 +7,7 @@ import { jsonError, parseBody, rejectCrossSite, requireUser, serverError } from 
 
 export const runtime = "nodejs";
 
-/** POST { value: 1 | -1 | 0 } → 👍 / 👎 / clear on one of the user's own answers (saved for future training, §8.4). */
+/** POST { value: 1 | -1 | 0, better? } → 👍 / 👎 (with an optional better answer) / clear, on the user's own answers (§8.4, §14.11). */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const blocked = rejectCrossSite(req);
   if (blocked) return blocked;
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   if (!body.ok) return body.response;
 
   try {
-    const ok = await setFeedback(getDb(), auth.user.id, id, body.data.value);
+    const ok = await setFeedback(getDb(), auth.user.id, id, body.data.value, body.data.better);
     return ok ? NextResponse.json({ ok: true }) : jsonError(404, "Message not found.");
   } catch (err) {
     return serverError(err, "api/messages/[id]/feedback");

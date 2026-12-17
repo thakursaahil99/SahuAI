@@ -19,6 +19,8 @@ export interface StoredMessage {
   role: "user" | "assistant";
   content: string;
   feedback: Feedback | null;
+  /** The user's own better version of this answer (Phase 18). */
+  betterAnswer: string | null;
   stopped: boolean;
   tokensOut: number | null;
   latencyMs: number | null;
@@ -44,4 +46,6 @@ export const conversationSearchSchema = z.object({
 export const feedbackSchema = z.object({
   /** 1 = 👍, -1 = 👎, 0 = remove feedback. */
   value: z.union([z.literal(1), z.literal(-1), z.literal(0)]),
+  /** With 👎: how the answer should have been. "" removes it. */
+  better: z.string().trim().max(8000).optional(),
 });

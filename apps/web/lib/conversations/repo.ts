@@ -108,6 +108,7 @@ export function toStoredMessage(m: DbMessage): StoredMessage {
     role: m.role === "assistant" ? "assistant" : "user",
     content: m.content,
     feedback: m.feedback === 1 || m.feedback === -1 ? (m.feedback as Feedback) : null,
+    betterAnswer: m.betterAnswer,
     stopped: m.stopped,
     tokensOut: m.tokensOut,
     latencyMs: m.latencyMs,
@@ -211,10 +212,11 @@ export async function rewindToLastUserMessage(
 }
 
 /** 👍 / 👎 / clear. Returns false if the message isn't an answer in one of this user's chats. */
-export async function setFeedback(db: Db, userId: string, messageId: string, value: Feedback | 0): Promise<boolean> {
+export async function setFeedback(db: Db, userId: string, messageId: string, value: Feedback | 0, better?: string): Promise<boolean> {
   const rows = await db
     .update(messages)
-    .set({ feedback: value === 0 ? null : value })
+    // A better version belongs to a 👎; it goes away with it.
+    .set({ feedback: value === 0 ? null : value, ...(value !== -1 ? { betterAnswer: null } : better !== undefined && { betterAnswer: better || null }) })
     .where(
       and(
         eq(messages.id, messageId),

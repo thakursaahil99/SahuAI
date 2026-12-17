@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { AgentStep, ChatSource, DocSource } from "@sahu/shared";
+import type { EvalResult } from "../evals/grade";
 import {
   boolean,
   check,
@@ -121,6 +122,8 @@ export const messages = pgTable(
     latencyMs: integer("latency_ms"),
     /** 1 = 👍, -1 = 👎, null = no feedback. */
     feedback: smallint("feedback"),
+    /** The user's own better version of a 👎 answer (Phase 18): the "chosen" side of a preference pair. */
+    betterAnswer: text("better_answer"),
     /** True when the user pressed Stop and only part of the answer was generated. */
     stopped: boolean("stopped").notNull().default(false),
     createdAt: createdAt(),
@@ -461,6 +464,52 @@ export const apiTokens = pgTable(
   (t) => [index("api_tokens_user_idx").on(t.userId)],
 );
 
+// ───────────────────────── Phase 18: guardrail log + model evals ─────────────────────────
+
+/** What the guardrails stopped or cut out, for admin review (/admin → Safety). */
+export const guardEvents = pgTable(
+  "guard_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** "input" | "output" | "injection" */
+    kind: text("kind").notNull(),
+    category: text("category").notNull(),
+    /** "rules" | "model" */
+    by: text("by").notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** Masked and shortened; null for self-harm (private). */
+    excerpt: text("excerpt"),
+    origin: text("origin"),
+    reviewed: boolean("reviewed").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("guard_events_created_idx").on(t.createdAt.desc())],
+);
+
+/** One eval of one model version (lib/evals). `digest` pins the exact weights behind the tag. */
+export const evalRuns = pgTable(
+  "eval_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    jobId: uuid("job_id").references(() => jobs.id, { onDelete: "set null" }),
+    model: text("model").notNull(),
+    digest: text("digest"),
+    /** "quick" | "full"; only full runs count for the promotion gate. */
+    mode: text("mode").notNull(),
+    /** Hash of the case files: runs on different cases are never compared. */
+    suite: text("suite").notNull(),
+    total: integer("total").notNull(),
+    status: text("status").$type<"running" | "done" | "failed" | "cancelled">().notNull().default("running"),
+    error: text("error"),
+    results: jsonb("results").$type<EvalResult[]>().notNull().default([]),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("eval_runs_model_idx").on(t.model, t.createdAt.desc())],
+);
+
+export type GuardEventRow = typeof guardEvents.$inferSelect;
+export type EvalRun = typeof evalRuns.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type ApiToken = typeof apiTokens.$inferSelect;
 export type Canvas = typeof canvases.$inferSelect;

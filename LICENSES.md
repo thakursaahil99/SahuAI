@@ -76,6 +76,7 @@ The generative-UI charts (Phase 6) are our own SVG code, so no chart library is 
 | Qwen3-VL (`qwen3-vl:2b`, `qwen3-vl:4b`) — optional | Apache-2.0 | 📷 Photo questions (Phase 14), only if the admin installs it |
 | FLUX.1 [schnell] — optional | Apache-2.0 | 🎨 Image generation (Phase 14) in `infra/image-gen`, GPU machines only. diffusers / transformers / accelerate (Apache-2.0), FastAPI (MIT), PyTorch (BSD-3) |
 | Qwen3-0.6B, Qwen2.5-1.5B-Instruct (MLC builds) — optional | Apache-2.0 | 📴 On-device chat (Phase 17); each user's browser downloads them from Hugging Face |
+| Granite Guardian 3 (`granite3-guardian:2b`) — optional | Apache-2.0 | 🛡️ Safety model (Phase 18), only if the admin installs it and sets GUARD_MODEL |
 | `sahu-1` (Phase 5, our fine-tune of Qwen3-4B) | Apache-2.0 (base model) | Made by Sahil Thakur with QLoRA; the Qwen3 license + notice travel with the GGUF (Modelfile `LICENSE`, HF model card) |
 | `sahu-nano` (Phase 9, trained from scratch) | Our code; **weights inherit the training-data terms** (CC BY-SA, see below) | Learning/demo model only; not used for Sahu's real answers |
 | nomic-embed-text (v1.5) | Apache-2.0 | Embeddings (768-dim): search passages (Phase 3) + document chunks (Phase 4) |

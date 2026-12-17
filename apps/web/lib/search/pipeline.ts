@@ -1,3 +1,4 @@
+import { cleanUntrusted } from "@/lib/guard/events";
 import type { ChatSource } from "@sahu/shared";
 import type { EmbeddingProvider } from "@/lib/llm/embeddings";
 import { splitPassages } from "./passages";
@@ -134,7 +135,8 @@ export async function runWebSearch(
     return { n: numberOf.get(src)!, title: titles[src] || hit.title, url: hit.url, domain: domainOf(hit.url) };
   });
   const passages = ranked
-    .map((r) => ({ n: numberOf.get(r.source)!, text: r.text }))
+    // 🛡️ Sentences that try to instruct the AI are cut out (and logged) before anything uses the page.
+    .map((r) => ({ n: numberOf.get(r.source)!, text: cleanUntrusted(r.text, hits[r.source]!.url) }))
     .sort((a, b) => a.n - b.n);
 
   return { status: "ok", query, sources, passages };

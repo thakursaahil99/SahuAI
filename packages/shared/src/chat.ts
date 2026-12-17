@@ -133,6 +133,8 @@ export interface ChatEventMap {
   /** Document passages given to the model for this answer (Phase 4). */
   documents: DocSource[];
   token: { t: string };
+  /** Guardrails (Phase 18): show this text instead of what was streamed so far. */
+  replace: { text: string };
   /** Agent mode: a tool step started or finished (same `n` = update of that step). */
   step: AgentStep;
   done: { tokensIn: number; tokensOut: number; latencyMs: number };
@@ -154,6 +156,7 @@ const EVENT_NAMES: ReadonlySet<string> = new Set<ChatEventName>([
   "sources",
   "documents",
   "token",
+  "replace",
   "step",
   "done",
   "error",

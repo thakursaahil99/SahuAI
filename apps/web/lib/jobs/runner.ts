@@ -15,9 +15,14 @@ export interface JobContext {
   signal: AbortSignal;
   /** Saves live progress for the UI (debounced writes are the handler's job). */
   progress: (p: Record<string, unknown>) => Promise<void>;
+  /** True when other jobs are waiting: a long job can return REQUEUE to let them go first. */
+  othersWaiting: () => boolean;
 }
 
-export type JobHandler = (job: Job, ctx: JobContext) => Promise<Record<string, unknown>>;
+/** Returned by a handler that saved its state and wants to continue later, behind the waiting jobs. */
+export const REQUEUE = Symbol("requeue");
+
+export type JobHandler = (job: Job, ctx: JobContext) => Promise<Record<string, unknown> | typeof REQUEUE>;
 
 export interface JobRunnerOptions {
   db: () => Db;
@@ -104,11 +109,17 @@ export class JobRunner {
       const result = await handler(job, {
         db,
         signal: abort.signal,
+        othersWaiting: () => this.queue.length > 0,
         progress: async (p) => {
           await db.update(jobs).set({ progress: p }).where(eq(jobs.id, id));
         },
       });
       if (abort.signal.aborted) return; // cancelled: status already set
+      if (result === REQUEUE) {
+        await db.update(jobs).set({ status: "queued", startedAt: null }).where(and(eq(jobs.id, id), eq(jobs.status, "running")));
+        this.queue.push(id);
+        return;
+      }
       await db.update(jobs).set({ status: "done", result, finishedAt: new Date() }).where(eq(jobs.id, id));
     } catch (err) {
       if (abort.signal.aborted) return;

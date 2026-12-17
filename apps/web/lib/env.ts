@@ -29,6 +29,9 @@ const envSchema = z.object({
   IMAGES_PER_DAY: z.coerce.number().int().min(1).max(500).default(20),
   /** 🔌 MCP servers file (Phase 17): {"mcpServers": {...}}, path relative to apps/web. Empty = none from a file. */
   MCP_CONFIG: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  /** 🛡️ Guardrails (Phase 18): rule checks + prompt-injection filter; optional safety model in Ollama (runs on the CPU). */
+  GUARDRAILS: z.preprocess(emptyAsUndefined, z.enum(["on", "off"]).default("on")),
+  GUARD_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
   /** 🤖 Agent mode (Phase 12): max tool steps per answer, total tool budget, tool calls per user per day (admins: no cap). */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
   // Build prompt says 90 s; one thinking model call alone takes 30–150 s on a 4 GB GPU, so 180 s.

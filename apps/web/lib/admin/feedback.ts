@@ -33,6 +33,7 @@ export async function listFeedback(
       messageId: messages.id,
       value: messages.feedback,
       answer: messages.content,
+      betterAnswer: messages.betterAnswer,
       question: questionFor,
       conversationTitle: conversations.title,
       userEmail: users.email,
@@ -51,6 +52,7 @@ export async function listFeedback(
     value: r.value === 1 ? 1 : -1,
     question: r.question,
     answer: r.answer,
+    betterAnswer: r.betterAnswer,
     conversationTitle: r.conversationTitle,
     userEmail: r.userEmail,
     trainingConsent: Boolean(r.trainingConsent),
@@ -157,6 +159,50 @@ export async function exportTrainingJsonl(db: Db, now: Date = new Date()): Promi
       JSON.stringify({
         messages: example,
         meta: { source: "user_feedback", messageId: l.id, exportedAt: now.toISOString() },
+      }),
+    );
+  }
+  return { jsonl: lines.length ? `${lines.join("\n")}\n` : "", examples: lines.length, skipped };
+}
+
+/**
+ * Preference pairs for DPO (§14.11): a 👎 answer from an opted-in user who also wrote a better
+ * one. TRL's conversational format: { prompt: [turns…], chosen: [answer], rejected: [answer] }.
+ * Answers that were based on private documents or photos are left out: without them the pair
+ * would teach the model to make things up.
+ */
+export async function exportPreferenceJsonl(db: Db, now: Date = new Date()): Promise<TrainingExport> {
+  const rows = await db
+    .select({ id: messages.id, conversationId: messages.conversationId, better: messages.betterAnswer, docSources: messages.docSources })
+    .from(messages)
+    .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+    .innerJoin(users, eq(users.id, conversations.userId))
+    .where(and(eq(messages.feedback, -1), isNotNull(messages.betterAnswer), eq(messages.role, "assistant"), isNull(conversations.deletedAt), consented));
+  const lines: string[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    const conv = await db
+      .select({ id: messages.id, role: messages.role, content: messages.content, images: messages.images })
+      .from(messages)
+      .where(eq(messages.conversationId, r.conversationId))
+      .orderBy(asc(messages.createdAt));
+    const idx = conv.findIndex((m) => m.id === r.id);
+    const example = buildExample(
+      conv.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: maskSensitive(m.content) })),
+      idx,
+    );
+    const chosen = maskSensitive(r.better ?? "").trim();
+    const rejected = example?.at(-1)?.content.trim();
+    if (!example || !chosen || chosen === rejected || r.docSources?.length || conv[idx - 1]?.images?.length) {
+      skipped++;
+      continue;
+    }
+    lines.push(
+      JSON.stringify({
+        prompt: example.slice(0, -1),
+        chosen: [{ role: "assistant", content: chosen }],
+        rejected: [{ role: "assistant", content: rejected }],
+        meta: { source: "user_edit", messageId: r.id, exportedAt: now.toISOString() },
       }),
     );
   }

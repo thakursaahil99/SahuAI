@@ -9,6 +9,7 @@ import { runDeepResearch, type ResearchProgress } from "@/lib/research/deep";
 import { getWebSearchDeps } from "@/lib/search";
 import { runWebSearch } from "@/lib/search/pipeline";
 import { runScheduledPrompt } from "@/lib/schedules/run";
+import { finishFailedEval, runEvalJob } from "@/lib/evals/job";
 import { JobRunner, type JobHandler } from "./runner";
 
 /** Deep Research job: input { question } → result { title, markdown, sources, … }. */
@@ -76,6 +77,15 @@ async function onFinished(job: Job, outcome: "done" | "failed") {
     });
     return;
   }
+  if (job.kind === "eval") {
+    if (outcome === "failed") await finishFailedEval(db, job);
+    await notifyUser(db, job.userId, {
+      title: outcome === "done" ? `🧪 ${job.title}: ${String(job.result?.summary ?? "done")}` : `🧪 ${job.title} — couldn't finish`,
+      body: outcome === "done" ? "Open Admin → Evals for the scorecard." : (job.error ?? "Something went wrong"),
+      url: "/admin",
+    });
+    return;
+  }
   if (job.kind !== "research") return;
   if (outcome === "done") {
     const sources = Array.isArray(job.result?.sources) ? job.result.sources.length : 0;
@@ -92,7 +102,7 @@ async function onFinished(job: Job, outcome: "done" | "failed") {
 const g = globalThis as unknown as { __sahuJobs?: JobRunner };
 
 /** Extra handlers registered by later phases (scheduled tasks…). */
-export const JOB_HANDLERS: Record<string, JobHandler> = { research, scheduled };
+export const JOB_HANDLERS: Record<string, JobHandler> = { research, scheduled, eval: runEvalJob };
 
 export function getJobRunner(): JobRunner {
   g.__sahuJobs ??= new JobRunner({

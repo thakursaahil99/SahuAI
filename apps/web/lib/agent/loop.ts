@@ -1,3 +1,4 @@
+import { cleanUntrusted } from "@/lib/guard/events";
 import type { AgentFile, AgentStep, AgentToolName, ChatSource } from "@sahu/shared";
 import { estimateTokens } from "@/lib/llm/context";
 import { createThinkFilter } from "@/lib/llm/think-filter";
@@ -217,6 +218,8 @@ export async function runAgent(p: AgentRunParams): Promise<AgentRunResult> {
         }
         result = result.replaceAll(`[#${i + 1}]`, `[${existing.n}]`);
       });
+      // 🛡️ Tool output from outside (pages, files, MCP) must not steer the model.
+      if (/^(?:web_search|read_url|search_my_docs|mcp__)/.test(call.name)) result = cleanUntrusted(result, outcome.sources?.[0]?.url ?? call.name);
       if (outcome.files) files.push(...outcome.files);
 
       Object.assign(step, { status: outcome.ok ? "done" : "failed", label: outcome.label, ...(outcome.files && { files: outcome.files }) });

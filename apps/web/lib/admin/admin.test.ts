@@ -4,7 +4,7 @@ import { AuthError, login, signup } from "@/lib/auth/service";
 import { consumeDailyMessage, createConversation, insertMessage, setFeedback, usageDate } from "@/lib/conversations/repo";
 import type { Db } from "@/lib/db/types";
 import { createTestDb } from "@/test/pglite";
-import { buildExample, exportTrainingJsonl, listFeedback } from "./feedback";
+import { buildExample, exportPreferenceJsonl, exportTrainingJsonl, listFeedback } from "./feedback";
 import { createInvites, deleteInvite, generateInviteCode, listInvites } from "./invites";
 import { getAppSettings, resetAppSetting, updateAppSettings } from "./settings";
 import { fillDays, getOverview, shiftDate } from "./stats";
@@ -176,7 +176,7 @@ describe("admin (real Postgres via PGlite)", () => {
       expect(out.examples).toBe(2);
       expect(out.jsonl).not.toContain("Ravi"); // no consent
       expect(out.jsonl).not.toContain("2+2"); // 👎 is never exported
-      expect(out.jsonl).not.toContain("4111"); // masked
+      expect(out.jsonl).not.toContain("4111 1111"); // masked (ids are random hex, so match the card's format)
       expect(out.jsonl).toContain("[number hidden]");
 
       const rows = out.jsonl.trim().split("\n").map((l) => JSON.parse(l) as { messages: { role: string; content: string }[]; meta: { source: string } });
@@ -188,6 +188,38 @@ describe("admin (real Postgres via PGlite)", () => {
       }
       // The second liked answer carries the earlier exchange as context.
       expect(rows.map((r) => r.messages.length).sort()).toEqual([2, 4]);
+    });
+
+    it("exports preference pairs from 👎 answers with a better version, opted-in users only", async () => {
+      const write = async (user: string, better: string | undefined, docs = false) => {
+        const c = await createConversation(db, user, { title: "dpo", model: "qwen3:4b" });
+        await insertMessage(db, { conversationId: c.id, role: "user", content: "Capital of Himachal?" });
+        const m = await insertMessage(db, {
+          conversationId: c.id,
+          role: "assistant",
+          content: "Manali.",
+          ...(docs && { docSources: [{ n: 1, documentId: c.id, filename: "private.pdf", page: null }] }),
+        });
+        expect(await setFeedback(db, user, m.id, -1, better)).toBe(true);
+        return m.id;
+      };
+      const id = await write(asha, "Shimla. Call me on 98765 43210.");
+      await write(asha, undefined); // 👎 without a better version
+      await write(asha, "Shimla.", true); // based on a private file
+      await write(ravi, "Shimla, says Ravi."); // no consent
+
+      const out = await exportPreferenceJsonl(db);
+      expect(out).toMatchObject({ examples: 1, skipped: 1 });
+      expect(JSON.parse(out.jsonl)).toMatchObject({
+        prompt: [{ role: "user", content: "Capital of Himachal?" }],
+        chosen: [{ role: "assistant", content: "Shimla. Call me on [number hidden]." }],
+        rejected: [{ role: "assistant", content: "Manali." }],
+      });
+
+      // Changing 👎 to 👍 removes the better version.
+      await setFeedback(db, asha, id, 1);
+      expect((await exportPreferenceJsonl(db)).examples).toBe(0);
+      await setFeedback(db, asha, id, 0);
     });
 
     it("builds examples only from clean alternating turns within the budget", () => {

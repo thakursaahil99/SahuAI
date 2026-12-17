@@ -42,6 +42,8 @@ export interface UIMessage {
   error?: string;
   stats?: { tokensOut: number; latencyMs: number };
   feedback?: Feedback | null;
+  /** The user's own better version of a 👎 answer (Phase 18). */
+  betterAnswer?: string | null;
 }
 
 export interface ChatCallbacks {
@@ -83,6 +85,7 @@ export function fromStored(m: StoredMessage): UIMessage {
     content: m.content,
     state: m.stopped ? "stopped" : "done",
     feedback: m.feedback,
+    betterAnswer: m.betterAnswer,
     sources: m.sources,
     docSources: m.docSources,
     agentSteps: m.agentSteps,
@@ -234,6 +237,11 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
             case "token":
               pending += e.data.t;
               if (!frame) frame = requestAnimationFrame(flushTokens);
+              break;
+            case "replace":
+              // Guardrails took the streamed answer back.
+              pending = "";
+              patch(assistantId, (m) => ({ ...m, content: e.data.text, agentSteps: undefined }));
               break;
             case "done":
               outcome = { state: "done", stats: { tokensOut: e.data.tokensOut, latencyMs: e.data.latencyMs } };

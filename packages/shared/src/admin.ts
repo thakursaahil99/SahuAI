@@ -79,6 +79,7 @@ export interface FeedbackItem {
   value: 1 | -1;
   question: string | null;
   answer: string;
+  betterAnswer: string | null;
   conversationTitle: string;
   userEmail: string;
   trainingConsent: boolean;

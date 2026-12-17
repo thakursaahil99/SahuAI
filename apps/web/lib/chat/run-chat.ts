@@ -17,6 +17,7 @@ import { formatDocumentsForPrompt, type RetrievedPassage } from "@/lib/rag/retri
 import { createThinkFilter } from "@/lib/llm/think-filter";
 import { isLLMError, type LLMMessage, type LLMProvider } from "@/lib/llm/types";
 import { wantsInteractiveBlock } from "@/lib/genui/schema";
+import { gentleMessage, type ChatGuard } from "@/lib/guard";
 import { generateTitle } from "./title";
 
 /**
@@ -49,6 +50,8 @@ export interface RunChatDeps {
   retrieveDocs?: (turn: ChatTurn, signal: AbortSignal) => Promise<RetrievedPassage[]>;
   /** Max prompt tokens for document passages (env RAG_CONTEXT_TOKENS). */
   ragContextTokens?: number;
+  /** 🛡️ Guardrails (Phase 18): checks the message before, and the answer after. Absent = off. */
+  guard?: ChatGuard;
   /** 🤖 Agent mode (Phase 12). Absent = agent mode not available (the turn runs as normal chat). */
   agent?: {
     tools: AgentTool[];
@@ -106,6 +109,8 @@ export interface ChatResult {
   docSources: DocSource[];
   /** Agent mode: what Sahu did (empty for normal answers). */
   agentSteps: AgentStep[];
+  /** Guardrails answered instead of the model. */
+  guarded: boolean;
 }
 
 export interface ChatHooks {
@@ -155,6 +160,7 @@ export function createChatStream(
       let sources: ChatSource[] = [];
       let docSources: DocSource[] = [];
       let agentSteps: AgentStep[] = [];
+      let guarded = false;
 
       const finish = async (outcome: ChatOutcome) => {
         if (finished) return;
@@ -169,6 +175,7 @@ export function createChatStream(
             sources,
             docSources,
             agentSteps,
+            guarded,
           });
         } catch (err) {
           deps.logError?.(err);
@@ -191,6 +198,17 @@ export function createChatStream(
           answer += t;
           send({ event: "token", data: { t } });
         };
+
+        // ── 🛡️ a clearly harmful request gets a kind answer instead of the model (Phase 18) ──
+        const blocked = await deps.guard?.input(turn.message, signal);
+        if (blocked) {
+          guarded = true;
+          sendText(gentleMessage(blocked, turn.message));
+          await finish("done");
+          send({ event: "done", data: { tokensIn, tokensOut, latencyMs: Math.round(performance.now() - started) } });
+          return;
+        }
+
         const mode = turn.deepThink ? MODES.deep : MODES.fast;
         // Room kept free for the answer. A small context (OLLAMA_NUM_CTX=4096, ~2× faster on a
         // 4 GB GPU) can't spare 2048 tokens and still fit web/document sources, so cap it there;
@@ -371,13 +389,25 @@ export function createChatStream(
           return;
         }
 
+        const unsafe = await deps.guard?.output(turn.message, answer, signal);
+        if (unsafe) {
+          guarded = true;
+          answer = gentleMessage(unsafe, turn.message);
+          sources = [];
+          docSources = [];
+          agentSteps = [];
+          send({ event: "sources", data: sources });
+          send({ event: "documents", data: docSources });
+          send({ event: "replace", data: { text: answer } });
+        }
+
         await finish("done");
         send({
           event: "done",
           data: { tokensIn, tokensOut, latencyMs: Math.round(performance.now() - started) },
         });
 
-        if (turn.wantTitle && !signal.aborted) {
+        if (turn.wantTitle && !guarded && !signal.aborted) {
           const title = await generateTitle(
             { provider: deps.provider, queue: deps.queue, model: deps.helperModel ?? deps.model },
             turn.message,

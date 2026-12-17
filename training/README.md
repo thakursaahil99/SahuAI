@@ -28,7 +28,7 @@ training/
 │   ├── build-notebooks.mjs     # notebooks/src/*.py → *.ipynb
 │   ├── import-to-ollama.mjs    # GGUF → `ollama create sahu-1` + smoke test
 │   └── eval.mjs                # base vs sahu-1, CSV + pass rates
-├── notebooks/                  # 01_build_dataset, 02_finetune_sahu1_unsloth, 03_eval_sahu1 (.ipynb + src/*.py)
+├── notebooks/                  # 01_build_dataset, 02_finetune_sahu1_unsloth, 03_eval_sahu1, 05_dpo_sahu1x (.ipynb + src/*.py)
 ├── modelfiles/Modelfile.sahu-1 # Ollama template + settings
 └── MODEL_CHANGELOG.md          # one entry per release (with eval numbers)
 ```
@@ -127,7 +127,8 @@ numbers in `MODEL_CHANGELOG.md`.
 
 ### 8. Switch the app to sahu-1
 
-In `.env`:
+In the app: **Admin → Evals**, run a **Full** eval for the live model and for sahu-1, then **Make it live** once the gate is
+green (rules: [evals/README.md](../evals/README.md)). Or, without the gate, in `.env`:
 
 ```
 OLLAMA_CHAT_MODEL=sahu-1
@@ -139,6 +140,14 @@ Restart the app. The app recognises fine-tuned models by name (`sahu-*`) and the
 or it reports a clear error.
 
 To go back: `OLLAMA_CHAT_MODEL=qwen3:4b`.
+
+### 9. Improve it with feedback: sahu-1.1, 1.2, … (Phase 18)
+
+1. Users who turned on "Help improve Sahu" press 👎 and write a better answer.
+2. **Admin → Feedback → Preference pairs (DPO)** → `sahu-preferences-<date>.jsonl`. Read every pair, remove wrong or personal ones.
+3. Upload it as `MyDrive/sahu-ai/data/preferences.jsonl` and run `notebooks/05_dpo_sahu1x.ipynb` on a T4 (needs `sahu-1-lora`
+   from step 4 and at least ~100 pairs). Always start from sahu-1 with all pairs collected so far.
+4. `pnpm training:import -- --gguf <file> --name sahu-1.1`, then step 8.
 
 ## Notes
 

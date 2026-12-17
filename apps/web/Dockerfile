@@ -38,6 +38,9 @@ COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
 # SQL migrations, applied on startup by instrumentation.ts (read from disk, so not traced into standalone).
 COPY --from=build --chown=node:node /repo/apps/web/drizzle ./apps/web/drizzle
+# Eval questions for Admin → Evals (read from disk too).
+COPY --chown=node:node evals/cases ./evals/cases
+COPY --chown=node:node training/data/eval_set.jsonl ./training/data/eval_set.jsonl
 
 # Phase 4: uploaded documents live on a volume here (owned by node, never served as static files).
 RUN mkdir -p /data/uploads && chown node:node /data/uploads && chmod 700 /data/uploads

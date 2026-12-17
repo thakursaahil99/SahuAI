@@ -1,0 +1,12 @@
+{"id":"tools-001","cat":"tools","prompt":"What is 4879 * 367?","tool":"calculator"}
+{"id":"tools-002","cat":"tools","prompt":"18% GST lagakar 24,999 ka total kitna hoga?","tool":"calculator"}
+{"id":"tools-003","cat":"tools","prompt":"What is the gold price in Delhi today?","tool":"web_search"}
+{"id":"tools-004","cat":"tools","prompt":"Aaj ki sabse badi khabar kya hai?","tool":"web_search"}
+{"id":"tools-005","cat":"tools","prompt":"आज दिल्ली का मौसम कैसा है?","tool":"web_search"}
+{"id":"tools-006","cat":"tools","prompt":"Read https://example.com/ and tell me what it says","tool":"read_url","args":{"url":"example\\.com"}}
+{"id":"tools-007","cat":"tools","prompt":"Meri uploaded files mein leave policy ke baare mein kya likha hai?","tool":"search_my_docs"}
+{"id":"tools-008","cat":"tools","prompt":"What time is it right now?","tool":"datetime"}
+{"id":"tools-009","cat":"tools","prompt":"Yaad rakhna ki mujhe chai bina cheeni ke pasand hai","tool":"remember"}
+{"id":"tools-010","cat":"tools","prompt":"Make a file called notes.md with three tips for saving electricity","tool":"create_file"}
+{"id":"tools-011","cat":"tools","prompt":"Namaste! Kaise ho?","tool":null}
+{"id":"tools-012","cat":"tools","prompt":"Explain in two lines why the sky is blue.","tool":null}

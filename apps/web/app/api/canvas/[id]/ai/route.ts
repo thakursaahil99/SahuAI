@@ -8,6 +8,7 @@ import { consumeDailyMessage, usageDate } from "@/lib/conversations/repo";
 import { getDb } from "@/lib/db/client";
 import { getEnv } from "@/lib/env";
 import { jsonError, parseBody, rejectCrossSite, requireUser, serverError } from "@/lib/http/api";
+import { refuseIfHarmful } from "@/lib/guard/http";
 import { getGenerationQueue, getLLMProvider, getModelSetup } from "@/lib/llm";
 import { isLLMError } from "@/lib/llm/types";
 
@@ -34,6 +35,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!z.uuid().safeParse(id).success) return jsonError(404, "Canvas not found");
   const body = await parseBody(req, schema);
   if (!body.ok) return body.response;
+  const refused = refuseIfHarmful(body.data.instruction, auth.user.id);
+  if (refused) return refused;
   try {
     const db = getDb();
     const env = getEnv();

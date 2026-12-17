@@ -7,6 +7,7 @@ import { useState } from "react";
 import { MAX_MESSAGE_CHARS, type Feedback } from "@sahu/shared";
 import { SahuOrb, type OrbState } from "@/components/orb/sahu-orb";
 import dynamic from "next/dynamic";
+import { BetterAnswer } from "./better-answer";
 import { CopyButton } from "./copy-button";
 import { SpeakButton } from "./voice";
 
@@ -176,6 +177,7 @@ function AssistantMessage({ message, canRegenerate, busy, onRegenerate, onFeedba
             )}
           </div>
         )}
+        {!streaming && message.feedback === -1 && message.serverId && <BetterAnswer messageId={message.serverId} answer={message.content} saved={message.betterAnswer ?? null} />}
       </div>
     </div>
   );

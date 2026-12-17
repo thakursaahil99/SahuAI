@@ -34,6 +34,8 @@ import { getEmbedder } from "@/lib/search";
 import { buildAgentDeps } from "@/lib/agent/server";
 import { agentPersonaPrompt, getUsableAgent } from "@/lib/agents/repo";
 import { parseImageDataUrl, pickVisionModel } from "@/lib/vision/images";
+import { createChatGuard } from "@/lib/guard";
+import { sameModel } from "@/lib/llm/registry";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -231,6 +233,17 @@ export async function POST(req: NextRequest) {
             { topK: env.RAG_TOP_K, pages: pageHints(turn.message) },
             signal,
           ),
+        guard:
+          env.GUARDRAILS === "on"
+            ? createChatGuard({
+                userId: user.id,
+                // Only when the admin set one and it is installed.
+                model:
+                  env.GUARD_MODEL && installed?.some((t) => sameModel(t, env.GUARD_MODEL!))
+                    ? { baseUrl: env.OLLAMA_URL.replace(/\/+$/, ""), model: env.GUARD_MODEL, logError: (err) => console.warn("[guard]", err instanceof Error ? err.message : err) }
+                    : null,
+              })
+            : undefined,
         // 🌐 off also turns off the web tools.
         agent: useAgent ? await buildAgentDeps(db, user, webDeps, turnDocs.ready, agentTools.length ? agentTools : undefined) : undefined,
         research: webDeps
@@ -263,7 +276,7 @@ export async function POST(req: NextRequest) {
           }
           await addDailyTokens(db, user.id, today, r.tokensIn + r.tokensOut);
           // 🧠 Background memory (Phase 16): opt-in, and only when the message is about the user.
-          if (r.outcome === "done" && input.action !== "regenerate" && user.settings?.memory !== false && user.settings?.autoMemory === true && looksPersonal(userMessage.content)) {
+          if (r.outcome === "done" && !r.guarded && input.action !== "regenerate" && user.settings?.memory !== false && user.settings?.autoMemory === true && looksPersonal(userMessage.content)) {
             void extractAndSaveMemories(db, { provider, queue, model: helperModel, embedder: getEmbedder() }, user.id, userMessage.content);
           }
         },

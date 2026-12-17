@@ -1,3 +1,4 @@
+import { cleanUntrusted } from "@/lib/guard/events";
 import { docCitation, type DocSource } from "@sahu/shared";
 import { estimateTokens } from "@/lib/llm/context";
 import type { EmbeddingProvider } from "@/lib/llm/embeddings";
@@ -129,7 +130,8 @@ export function formatDocumentsForPrompt(
   const used: DocSource[] = [];
   let tokens = 0;
   for (const p of passages) {
-    const text = p.heading && !p.content.startsWith(p.heading) ? `${p.heading}\n${p.content}` : p.content;
+    const raw = p.heading && !p.content.startsWith(p.heading) ? `${p.heading}\n${p.content}` : p.content;
+    const text = cleanUntrusted(raw, p.filename);
     const cost = estimateTokens(text) + 30;
     if (tokens + cost > maxTokens && blocks.length) continue; // try smaller ones that still fit
     if (cost > maxTokens) continue;
