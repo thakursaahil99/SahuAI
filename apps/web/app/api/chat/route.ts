@@ -147,6 +147,7 @@ export async function POST(req: NextRequest) {
         message: userMessage.content,
         history,
         deepThink: input.deepThink,
+        voice: input.voice,
         userName: user.name,
         wantTitle: isNew,
         search: input.search,

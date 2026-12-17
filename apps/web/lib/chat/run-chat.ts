@@ -51,6 +51,8 @@ export interface ChatTurn {
   /** Earlier turns, oldest first (not including `message`). */
   history: LLMMessage[];
   deepThink: boolean;
+  /** 📞 Voice call: short spoken answers (no interactive blocks). */
+  voice?: boolean;
   userName?: string;
   /** First exchange of a new conversation → generate a title after the answer. */
   wantTitle: boolean;
@@ -199,7 +201,8 @@ export function createChatStream(
           fineTuned: deps.fineTuned,
           userName: turn.userName,
           memories: turn.memories,
-          genUI: wantsInteractiveBlock(turn.message),
+          genUI: !turn.voice && wantsInteractiveBlock(turn.message),
+          voice: turn.voice,
           web,
         };
         // Room left after the answer, the bare system prompt, the message and a little history.

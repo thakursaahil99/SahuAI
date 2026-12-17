@@ -28,6 +28,8 @@ export const chatRequestSchema = z.object({
     .max(MAX_MESSAGE_CHARS, `Message is longer than ${MAX_MESSAGE_CHARS} characters`),
   search: searchModeSchema.default("auto"),
   deepThink: z.boolean().default(false),
+  /** Spoken conversation (📞 voice call, Phase 15): short answers without tables, code or lists. */
+  voice: z.boolean().default(false),
   /** Documents to use for this message (Phase 4). Ones attached to the chat are used automatically. */
   documentIds: z.array(z.uuid()).max(20).default([]),
   /** Knowledge bases to search for this message (Phase 4). */

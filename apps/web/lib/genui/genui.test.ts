@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { wantsInteractiveBlock } from "./schema";
 import { Markdown } from "@/components/chat/markdown";
-import { buildSystemPrompt } from "@/lib/llm/system-prompt";
+import { buildSystemPrompt, VOICE_PROMPT } from "@/lib/llm/system-prompt";
 import { foldParts, formatValue, niceTicks } from "./scale";
 import { GENUI_PROMPT, parseGenUI, toCsv } from "./schema";
 
@@ -129,6 +129,14 @@ describe("helpers", () => {
     const base = { now: new Date(), timeZone: "Asia/Kolkata", fineTuned: false };
     expect(buildSystemPrompt({ ...base, genUI: true })).toContain(GENUI_PROMPT);
     expect(buildSystemPrompt(base)).not.toContain("sahu-ui");
+  });
+
+  it("asks for short spoken answers in a voice call, without interactive blocks", () => {
+    const base = { now: new Date(), timeZone: "Asia/Kolkata", fineTuned: false };
+    const p = buildSystemPrompt({ ...base, genUI: true, voice: true });
+    expect(p).toContain(VOICE_PROMPT);
+    expect(p).not.toContain(GENUI_PROMPT);
+    expect(buildSystemPrompt(base)).not.toContain(VOICE_PROMPT);
   });
 });
 

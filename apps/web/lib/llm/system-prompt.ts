@@ -26,9 +26,15 @@ export interface SystemPromptInput {
   web?: { kind: "sources"; block: string } | { kind: "failed" } | { kind: "off" };
   /** Allow ```sahu-ui interactive blocks (tables, charts, steps…), Phase 6. */
   genUI?: boolean;
+  /** Spoken conversation (📞 voice call): answers are read aloud, so keep them short and plain. */
+  voice?: boolean;
   /** Passages from the user's own documents (Phase 4 RAG): a formatted <source kind="document"> block. */
   documents?: string;
 }
+
+/** For voice calls: the answer is spoken sentence by sentence, so long or formatted replies sound bad and are slow. */
+export const VOICE_PROMPT =
+  "This is a spoken conversation: your reply will be read aloud. Answer in 1–4 short, natural sentences. No tables, code, lists, headings, links or emoji unless the user asks for them; say numbers the way people speak them.";
 
 export function formatPromptDate(now: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-IN", {
@@ -72,7 +78,8 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
     );
   }
 
-  if (input.genUI) lines.push("", GENUI_PROMPT);
+  if (input.voice) lines.push("", VOICE_PROMPT);
+  else if (input.genUI) lines.push("", GENUI_PROMPT);
 
   if (input.memories?.length) {
     lines.push("", "Things the user asked you to remember:", ...input.memories.map((m) => `- ${m}`));
