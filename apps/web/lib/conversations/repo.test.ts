@@ -17,6 +17,7 @@ import {
   softDeleteConversation,
   usageDate,
 } from "./repo";
+import { toStoredMessage } from "./repo";
 
 /**
  * Phase 2 acceptance: "Two users can't see each other's chats".
@@ -39,6 +40,21 @@ describe("conversations repo (real Postgres via PGlite)", () => {
   });
 
   const tick = () => new Promise((r) => setTimeout(r, 5)); // distinct created_at values
+
+  it("saves agent steps, and drops NUL characters Postgres can't store (answer isn't lost)", async () => {
+    const c = await createConversation(db, asha, { title: "agent", model: "qwen3:4b" });
+    const m = await insertMessage(db, {
+      conversationId: c.id,
+      role: "assistant",
+      content: "ok\u0000",
+      agentSteps: [
+        { n: 1, tool: "run_python", label: "Ran Python", status: "done", files: [{ name: "x.txt", mime: "text/plain", content: "a\u0000b" }] },
+      ],
+    });
+    const stored = toStoredMessage(m);
+    expect(stored.content).toBe("ok");
+    expect(stored.agentSteps[0]!.files![0]!.content).toBe("ab");
+  });
 
   it("isolates users: no listing, reading, renaming, deleting or feedback across accounts", async () => {
     const c = await createConversation(db, asha, { title: "Asha ki secret chat", model: "qwen3:4b" });

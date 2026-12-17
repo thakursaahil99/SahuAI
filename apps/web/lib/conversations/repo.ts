@@ -133,6 +133,19 @@ export async function listMessages(db: Db, userId: string, conversationId: strin
 }
 
 /**
+ * Postgres text/jsonb can't hold U+0000. One stray NUL (e.g. a binary file from a tool, or a
+ * model glitch) would make the whole insert fail and the answer be lost, so drop them.
+ */
+export function withoutNul<T>(value: T): T {
+  if (typeof value === "string") return value.replaceAll("\u0000", "") as T;
+  if (Array.isArray(value)) return value.map((v: unknown) => withoutNul(v)) as T;
+  if (value && typeof value === "object" && !(value instanceof Date)) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withoutNul(v)])) as T;
+  }
+  return value;
+}
+
+/**
  * Caller must already have checked ownership of `conversationId`
  * (via getConversation) — this is only used inside the chat flow.
  */
@@ -152,7 +165,7 @@ export async function insertMessage(
     agentSteps?: AgentStep[] | null;
   },
 ): Promise<DbMessage> {
-  const [row] = await db.insert(messages).values(input).returning();
+  const [row] = await db.insert(messages).values(withoutNul(input)).returning();
   if (!row) throw new Error("message insert returned nothing");
   await touchConversation(db, input.conversationId);
   return row;
