@@ -95,11 +95,15 @@ export const AGENT_TOOL_ICONS: Record<AgentToolName, string> = {
   run_python: "🐍",
 };
 
-/** A downloadable file made by the create_file tool (kept small: max 100k characters). */
+/** A file made by a tool: create_file text, run_python output or a chart (kept small). */
 export interface AgentFile {
   name: string;
   mime: string;
+  /** Text, or base64 when `encoding` is "base64" (chart PNGs). */
   content: string;
+  encoding?: "base64";
+  /** A chart to show under the steps (matplotlib figure), not just a download. */
+  inline?: boolean;
 }
 
 /** One step of "What Sahu did". Sent as it starts ("running") and again when it ends. */
@@ -109,7 +113,8 @@ export interface AgentStep {
   tool: AgentToolName;
   label: string;
   status: "running" | "done" | "failed";
-  file?: AgentFile;
+  /** Files and charts this step made. */
+  files?: AgentFile[];
 }
 
 export interface ChatEventMap {

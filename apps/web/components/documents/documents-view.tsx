@@ -199,7 +199,7 @@ export function DocumentsView({
           </section>
         ) : (
           <p className="text-sm text-muted">
-            Attach a file in a chat with 📎, or create a knowledge base and add files to it (PDF, DOCX, TXT, MD · up to 20 MB). Sahu's
+            Attach a file in a chat with 📎, or create a knowledge base and add files to it (PDF, DOCX, TXT, MD, CSV · up to 20 MB). Sahu's
             answers say which file and page each point came from.
           </p>
         )}

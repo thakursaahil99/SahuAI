@@ -40,6 +40,7 @@ export const AGENT_PROMPT = [
   "- current facts, news, prices, scores → web_search, then read_url on the best result for details;",
   "- any arithmetic beyond the trivial → call calculator right away; don't work it out in your reasoning first;",
   "- today's date or time → datetime; the user's uploaded files → search_my_docs;",
+  "- calculations on data, statistics, tables, charts, the user's CSV files → run_python (attached files are already in /data — read them directly, don't search for them first; print the numbers you need);",
   "- remember only when the user asks you to; create_file when they want something to download.",
   "Don't call tools for greetings or things you already know well. Call one tool at a time and read its result before the next.",
   "When done, answer in the language and script of the user's own message — not the language of the pages or tool results you read.",

@@ -41,7 +41,7 @@ describe("detectKind (name + magic bytes)", () => {
 
   it("rejects wrong types, disguised files and binary text", () => {
     expect(() => detectKind("virus.exe", enc("MZ..."))).toThrow(DocumentRejectedError);
-    expect(() => detectKind("old.doc", enc("x"))).toThrow(/PDF, DOCX, TXT or MD/);
+    expect(() => detectKind("old.doc", enc("x"))).toThrow(/PDF, DOCX, TXT, MD or CSV/);
     expect(() => detectKind("fake.pdf", enc("MZ\x90\x00 not a pdf"))).toThrow(/real PDF/);
     expect(() => detectKind("fake.docx", enc("hello"))).toThrow(/real DOCX/);
     expect(() => detectKind("x.txt", makePdf([["a"]]))).toThrow(/text file/);

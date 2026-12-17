@@ -1,6 +1,7 @@
 import type { AgentFile, AgentToolName, ChatSource } from "@sahu/shared";
 import type { LLMToolSpec } from "@/lib/llm/types";
 import { CalcError, evaluate, formatResult } from "./calculator";
+import type { PythonRunResult } from "./python";
 
 /**
  * Agent-mode tools (build prompt §14.2), all self-hosted. Each tool's outside world comes in
@@ -21,6 +22,10 @@ export interface AgentToolDeps {
   searchDocs?: (query: string, signal: AbortSignal) => Promise<{ filename: string; page: number | null; text: string }[]>;
   remember?: (fact: string) => Promise<"added" | "duplicate" | "full" | "empty">;
   recall?: () => Promise<string[]>;
+  /** 🐍 Sandboxed Python (Pyodide); the user's files are mounted at /data. */
+  runPython?: (code: string, signal: AbortSignal) => Promise<PythonRunResult>;
+  /** Names of the files run_python sees in /data (for the tool description). */
+  pythonFileNames?: string[];
 }
 
 export interface ToolOutcome {
@@ -29,7 +34,7 @@ export interface ToolOutcome {
   result: string;
   /** Shown to the user in the step list ("Searched: gold price today"). */
   label: string;
-  file?: AgentFile;
+  files?: AgentFile[];
   /** Web pages the answer may cite (become the message's sources). */
   sources?: Omit<ChatSource, "n">[];
 }
@@ -37,6 +42,8 @@ export interface ToolOutcome {
 export interface AgentTool {
   name: AgentToolName;
   spec: LLMToolSpec;
+  /** Longer than the default 30 s (first Python run downloads packages). */
+  timeoutMs?: number;
   run(args: Record<string, unknown>, deps: AgentToolDeps, signal: AbortSignal): Promise<ToolOutcome>;
 }
 
@@ -253,11 +260,70 @@ const TOOLS: AgentTool[] = [
         ok: true,
         result: `Created ${name} (${content.length} characters). The user sees a download button; don't repeat the whole content.`,
         label: `Created ${name}`,
-        file: { name, mime: FILE_TYPES[ext], content },
+        files: [{ name, mime: FILE_TYPES[ext], content }],
       };
     },
   },
 ];
+
+const OUT_MIME: Record<string, string> = {
+  csv: "text/csv",
+  md: "text/markdown",
+  json: "application/json",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  zip: "application/zip",
+};
+
+function mimeOf(name: string, encoding?: "base64"): string {
+  const ext = /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
+  return OUT_MIME[ext] ?? (encoding ? "application/octet-stream" : "text/plain");
+}
+
+const RUN_PYTHON: AgentTool = {
+  name: "run_python",
+  timeoutMs: 180_000,
+  spec: {
+    name: "run_python",
+    description:
+      "Run Python 3 code in a sandbox (no internet, ~10 s limit). numpy, pandas and matplotlib work. print() what you need to see; the last expression's value is returned too. matplotlib charts are shown to the user automatically. Save files for the user in /out/.",
+    parameters: {
+      type: "object",
+      properties: { code: { type: "string", description: "Complete Python code" } },
+      required: ["code"],
+    },
+  },
+  async run(args, deps, signal) {
+    const code = typeof args.code === "string" ? args.code.slice(0, 20_000) : "";
+    if (!code.trim()) return { ok: false, result: "Error: code is empty.", label: "Run Python (no code)" };
+    const r = await deps.runPython!(code, signal);
+    const files: AgentFile[] = [
+      ...r.images.map((b64, i) => ({ name: `chart-${i + 1}.png`, mime: "image/png", content: b64, encoding: "base64" as const, inline: true })),
+      ...r.files.map((f) => ({ name: f.name, mime: mimeOf(f.name, f.encoding), content: f.content, ...(f.encoding && { encoding: f.encoding }) })),
+    ];
+    const parts = [
+      r.stdout.trim() && `Output:\n${r.stdout.trim()}`,
+      r.value && `Value: ${r.value}`,
+      r.error && `Error:\n${r.error}`,
+      r.images.length > 0 && `${r.images.length} chart(s) shown to the user.`,
+      r.files.length > 0 && `Files for the user: ${r.files.map((f) => f.name).join(", ")}.`,
+    ].filter(Boolean);
+    const made = [r.images.length && `${r.images.length} chart${r.images.length > 1 ? "s" : ""}`, r.files.length && `${r.files.length} file${r.files.length > 1 ? "s" : ""}`]
+      .filter(Boolean)
+      .join(", ");
+    return {
+      ok: r.ok,
+      result: clip(parts.join("\n\n") || "Ran without output."),
+      label: r.ok ? `Ran Python${made ? ` → ${made}` : ""}` : `Python failed: ${(r.error ?? "").split("\n").at(-1)?.slice(0, 80) ?? ""}`,
+      ...(files.length > 0 && { files }),
+    };
+  },
+};
 
 /** Tools that can work with these deps (no search configured → no web_search, …). */
 export function availableTools(deps: AgentToolDeps): AgentTool[] {
@@ -268,6 +334,19 @@ export function availableTools(deps: AgentToolDeps): AgentTool[] {
     remember: deps.remember,
     recall: deps.recall,
   };
-  return TOOLS.filter((t) => !(t.name in need) || need[t.name] !== undefined);
+  const tools = TOOLS.filter((t) => !(t.name in need) || need[t.name] !== undefined);
+  if (deps.runPython) {
+    const names = deps.pythonFileNames ?? [];
+    tools.push({
+      ...RUN_PYTHON,
+      spec: {
+        ...RUN_PYTHON.spec,
+        description:
+          RUN_PYTHON.spec.description +
+          (names.length ? ` The user's files are in /data: ${names.map((n) => `/data/${n}`).join(", ")}.` : " The user has no files attached."),
+      },
+    });
+  }
+  return tools;
 }
 

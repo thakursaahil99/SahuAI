@@ -11,12 +11,14 @@ export const DOCUMENT_TYPES = {
   docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", label: "Word" },
   txt: { mime: "text/plain", label: "Text" },
   md: { mime: "text/markdown", label: "Markdown" },
+  /** Phase 12: searchable as text, and readable as a real table by 🐍 run_python (/data/<file>). */
+  csv: { mime: "text/csv", label: "CSV" },
 } as const;
 
 export type DocumentKind = keyof typeof DOCUMENT_TYPES;
 
 /** For <input type="file" accept=…>. */
-export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md,.markdown";
+export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md,.markdown,.csv";
 
 export type DocumentStatus = "processing" | "ready" | "failed";
 

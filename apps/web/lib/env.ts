@@ -26,6 +26,11 @@ const envSchema = z.object({
   // Build prompt says 90 s; one thinking model call alone takes 30–150 s on a 4 GB GPU, so 180 s.
   AGENT_BUDGET_SECONDS: z.coerce.number().int().min(10).max(900).default(180),
   AGENT_TOOL_CALLS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(150),
+  /** 🐍 run_python (Pyodide sandbox): on/off, run time per call, memory before it's killed. */
+  AGENT_PYTHON: z.enum(["on", "off"]).default("on"),
+  PYTHON_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(10),
+  // Build prompt says 256 MB; Pyodide + pandas + matplotlib alone need ~300–400 MB.
+  PYTHON_MEMORY_MB: z.coerce.number().int().min(256).max(4096).default(1024),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("nomic-embed-text"),
   /** Keep the (small) embedding model on the CPU so a small GPU's memory goes to the chat model. */
   OLLAMA_EMBED_ON_CPU: z.preprocess(emptyAsUndefined, z.enum(["true", "false"]).default("true")).transform((v) => v === "true"),

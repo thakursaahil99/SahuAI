@@ -79,6 +79,8 @@ export function runningLabel(tool: string, args: Record<string, unknown>): strin
       return "Checking memory";
     case "create_file":
       return `Creating ${s("filename") || "a file"}`;
+    case "run_python":
+      return "Running Python";
     default:
       return `Using ${tool}`;
   }
@@ -196,8 +198,7 @@ export async function runAgent(p: AgentRunParams): Promise<AgentRunResult> {
       const t0 = clock();
       let outcome: ToolOutcome;
       try {
-        const remaining = Math.max(5_000, budgetMs - (t0 - started));
-        outcome = await withTimeout(tool.run(call.arguments, p.deps, p.signal), Math.min(p.toolTimeoutMs ?? 30_000, remaining), p.signal);
+        outcome = await withTimeout(tool.run(call.arguments, p.deps, p.signal), tool.timeoutMs ?? p.toolTimeoutMs ?? 30_000, p.signal);
       } catch (err) {
         if (p.signal.aborted) throw err;
         p.logError?.(err);
@@ -216,9 +217,9 @@ export async function runAgent(p: AgentRunParams): Promise<AgentRunResult> {
         }
         result = result.replaceAll(`[#${i + 1}]`, `[${existing.n}]`);
       });
-      if (outcome.file) files.push(outcome.file);
+      if (outcome.files) files.push(...outcome.files);
 
-      Object.assign(step, { status: outcome.ok ? "done" : "failed", label: outcome.label, ...(outcome.file && { file: outcome.file }) });
+      Object.assign(step, { status: outcome.ok ? "done" : "failed", label: outcome.label, ...(outcome.files && { files: outcome.files }) });
       p.onStep({ ...step });
       msgs.push({ role: "tool", toolName: call.name, content: result });
     }

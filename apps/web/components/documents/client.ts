@@ -6,11 +6,11 @@ import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
 
 /** Browser-side calls for documents and knowledge bases (Phase 4). The server re-checks everything. */
 
-const OK_EXT = /\.(pdf|docx|txt|md|markdown)$/i;
+const OK_EXT = /\.(pdf|docx|txt|md|markdown|csv)$/i;
 
 /** Quick checks before uploading, so the user hears about a wrong file at once. Returns an error or null. */
 export function precheckFile(file: File): string | null {
-  if (!OK_EXT.test(file.name)) return `"${file.name}": only PDF, DOCX, TXT or MD files are supported.`;
+  if (!OK_EXT.test(file.name)) return `"${file.name}": only PDF, DOCX, TXT, MD or CSV files are supported.`;
   if (file.size === 0) return `"${file.name}" is empty.`;
   if (file.size > MAX_UPLOAD_BYTES)
     return `"${file.name}" is ${formatBytes(file.size)}; the limit is ${formatBytes(MAX_UPLOAD_BYTES)}.`;

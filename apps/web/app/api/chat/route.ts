@@ -181,7 +181,7 @@ export async function POST(req: NextRequest) {
             signal,
           ),
         // 🌐 off also turns off the web tools.
-        agent: useAgent ? await buildAgentDeps(db, user, webDeps) : undefined,
+        agent: useAgent ? await buildAgentDeps(db, user, webDeps, turnDocs.ready) : undefined,
         research: webDeps
           ? createResearch({
               web: webDeps,

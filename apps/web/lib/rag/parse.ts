@@ -46,7 +46,7 @@ export function cleanFilename(name: string): string {
   return clean.slice(0, 150 - ext.length) + ext;
 }
 
-const EXT_KIND: Record<string, DocumentKind> = { pdf: "pdf", docx: "docx", txt: "txt", md: "md", markdown: "md" };
+const EXT_KIND: Record<string, DocumentKind> = { pdf: "pdf", docx: "docx", txt: "txt", md: "md", markdown: "md", csv: "csv" };
 
 function extensionOf(filename: string): string {
   const m = /\.([a-z0-9]+)$/i.exec(filename.trim());
@@ -62,14 +62,14 @@ const isZipMagic = (b: Uint8Array) => b.length >= 4 && b[0] === 0x50 && b[1] ===
  */
 export function detectKind(filename: string, bytes: Uint8Array): { kind: DocumentKind; mime: string } {
   const kind = EXT_KIND[extensionOf(filename)];
-  if (!kind) throw new DocumentRejectedError("Only PDF, DOCX, TXT or MD files are supported.");
+  if (!kind) throw new DocumentRejectedError("Only PDF, DOCX, TXT, MD or CSV files are supported.");
   if (bytes.length === 0) throw new DocumentRejectedError("The file is empty.");
 
   if (kind === "pdf" && !isPdfMagic(bytes)) throw new DocumentRejectedError("This doesn't look like a real PDF file.");
   if (kind === "docx" && !isZipMagic(bytes)) {
     throw new DocumentRejectedError("This doesn't look like a real DOCX file. (Old .doc files aren't supported — use 'Save as .docx' in Word.)");
   }
-  if ((kind === "txt" || kind === "md") && (isPdfMagic(bytes.subarray(0, 8)) || isZipMagic(bytes) || bytes.includes(0))) {
+  if ((kind === "txt" || kind === "md" || kind === "csv") && (isPdfMagic(bytes.subarray(0, 8)) || isZipMagic(bytes) || bytes.includes(0))) {
     throw new DocumentRejectedError("This doesn't look like a text file (it contains binary data).");
   }
   return { kind, mime: DOCUMENT_TYPES[kind].mime };

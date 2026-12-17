@@ -10,7 +10,13 @@ import { getEmbedder, readPage } from "@/lib/search";
 import type { WebSearchDeps } from "@/lib/search/pipeline";
 import { searchWeb } from "@/lib/search/searxng";
 import type { RunChatDeps } from "@/lib/chat/run-chat";
+import { getFileStore } from "@/lib/rag";
+import { locatePyodide, runPython, type PythonFile } from "./python";
 import { availableTools, type AgentToolDeps } from "./tools";
+
+/** Files 🐍 run_python can read (as /data/<name>): text-like documents of this chat. */
+const PYTHON_READABLE = /\.(csv|txt|md|markdown|json|tsv)$/i;
+const MAX_PYTHON_FILE_BYTES = 10 * 1024 * 1024;
 
 /**
  * Wires agent mode to the real world for one request (build prompt §14.2):
@@ -18,8 +24,16 @@ import { availableTools, type AgentToolDeps } from "./tools";
  * the user's own ready documents, their memory, and the per-user daily tool cap
  * counted from the `tool_calls` audit table.
  */
-export async function buildAgentDeps(db: Db, user: User, web: WebSearchDeps | null): Promise<NonNullable<RunChatDeps["agent"]>> {
+export async function buildAgentDeps(
+  db: Db,
+  user: User,
+  web: WebSearchDeps | null,
+  /** Ready documents of this turn (this chat + picked ones). */
+  turnDocs: { id: string; filename: string }[] = [],
+): Promise<NonNullable<RunChatDeps["agent"]>> {
   const env = getEnv();
+  const pythonDocs = turnDocs.filter((d) => PYTHON_READABLE.test(d.filename)).slice(0, 10);
+  const pythonOn = env.AGENT_PYTHON === "on" && locatePyodide() !== null;
 
   const readyDocIds = (await listDocuments(db, user.id)).filter((d) => d.status === "ready").map((d) => d.id);
 
@@ -43,6 +57,21 @@ export async function buildAgentDeps(db: Db, user: User, web: WebSearchDeps | nu
     }),
     remember: async (fact) => (await addMemory(db, user.id, fact)).status,
     recall: async () => (await listMemories(db, user.id)).map((m) => m.content),
+    ...(pythonOn && {
+      pythonFileNames: pythonDocs.map((d) => d.filename),
+      runPython: async (code, signal) => {
+        const store = getFileStore();
+        const files: PythonFile[] = [];
+        for (const d of pythonDocs) {
+          const bytes = await store.read(user.id, d.id).catch(() => null);
+          if (bytes && bytes.length <= MAX_PYTHON_FILE_BYTES) files.push({ name: d.filename, bytes });
+        }
+        return runPython(code, files, signal, {
+          runTimeoutMs: env.PYTHON_TIMEOUT_SECONDS * 1000,
+          memoryMb: env.PYTHON_MEMORY_MB,
+        });
+      },
+    }),
   };
 
   const cap = user.role === "admin" ? null : env.AGENT_TOOL_CALLS_PER_DAY;

@@ -168,7 +168,7 @@ export function AttachButton({ onFiles, disabled }: { onFiles: (files: File[]) =
         type="button"
         disabled={disabled}
         onClick={() => input.current?.click()}
-        title="Attach a PDF, DOCX, TXT or MD file (up to 20 MB)"
+        title="Attach a PDF, DOCX, TXT, MD or CSV file (up to 20 MB)"
         aria-label="Attach file"
         className="grid size-8 place-items-center rounded-full text-muted ring-1 ring-white/10 transition-colors hover:text-ink disabled:opacity-40"
       >

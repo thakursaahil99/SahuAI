@@ -30,6 +30,7 @@
     "mammoth": "^1.13.1",
     "next": "^15.5.29",
     "postgres": "^4.3.0",
+    "pyodide": "314.0.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

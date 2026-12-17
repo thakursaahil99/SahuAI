@@ -130,9 +130,9 @@ describe("agent tools", () => {
   it("create_file makes a safe name and a known type", async () => {
     const d = baseDeps();
     const r = await tool(d, "create_file").run({ filename: "../../budget<>.csv", content: "a,b\n1,2" }, d, signal);
-    expect(r.file).toEqual({ name: "....budget.csv", mime: "text/csv", content: "a,b\n1,2" });
+    expect(r.files).toEqual([{ name: "....budget.csv", mime: "text/csv", content: "a,b\n1,2" }]);
     const r2 = await tool(d, "create_file").run({ filename: "notes", content: "# hi" }, d, signal);
-    expect(r2.file?.name).toBe("notes.txt");
+    expect(r2.files?.[0]?.name).toBe("notes.txt");
     expect((await tool(d, "create_file").run({ filename: "x.md", content: " " }, d, signal)).ok).toBe(false);
   });
 
@@ -146,6 +146,42 @@ describe("agent tools", () => {
     expect((await tool(d, "remember").run({ fact: "Likes chai" }, d, signal)).label).toBe("Saved to memory");
     expect((await tool(d, "recall").run({}, d, signal)).result).toBe("- Likes chai");
     expect((await tool(d, "search_my_docs").run({ query: "total" }, d, signal)).result).toContain("[Doc: bill.pdf, p.2]");
+  });
+
+  it("run_python: lists /data files, returns output, charts and files", async () => {
+    const seen: string[] = [];
+    const d = baseDeps({
+      pythonFileNames: ["sales.csv"],
+      runPython: async (code) => {
+        seen.push(code);
+        return { ok: true, stdout: "average: 166.67\n", stderr: "", images: ["iVBORw0KGgo="], files: [{ name: "summary.csv", content: "avg\n166.67" }] };
+      },
+    });
+    const t = tool(d, "run_python");
+    expect(t.spec.description).toContain("/data/sales.csv");
+    expect(t.timeoutMs).toBeGreaterThan(30_000);
+    const r = await t.run({ code: "print(1)" }, d, signal);
+    expect(seen).toEqual(["print(1)"]);
+    expect(r.ok).toBe(true);
+    expect(r.result).toContain("average: 166.67");
+    expect(r.result).toContain("1 chart(s) shown to the user");
+    expect(r.label).toBe("Ran Python → 1 chart, 1 file");
+    expect(r.files).toEqual([
+      { name: "chart-1.png", mime: "image/png", content: "iVBORw0KGgo=", encoding: "base64", inline: true },
+      { name: "summary.csv", mime: "text/csv", content: "avg\n166.67" },
+    ]);
+  });
+
+  it("run_python: errors go back to the model; not offered without a sandbox", async () => {
+    expect(availableTools(baseDeps()).some((t) => t.name === "run_python")).toBe(false);
+    const d = baseDeps({
+      runPython: async () => ({ ok: false, stdout: "", stderr: "", error: "Traceback…\nZeroDivisionError: division by zero", images: [], files: [] }),
+    });
+    expect(tool(d, "run_python").spec.description).toContain("no files attached");
+    const r = await tool(d, "run_python").run({ code: "1/0" }, d, signal);
+    expect(r.ok).toBe(false);
+    expect(r.result).toContain("ZeroDivisionError");
+    expect(r.label).toBe("Python failed: ZeroDivisionError: division by zero");
   });
 
   it("clip shortens long text", () => {

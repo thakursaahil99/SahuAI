@@ -352,7 +352,7 @@ on `qwen3:4b` it says the fine-tune is still in progress. Docker's `ollama-pull`
 
 ### 5.4 Documents + RAG (Phase 4)
 
-Ask questions about your own files: **PDF, DOCX, TXT, MD** (max 20 MB). Files and their text stay **only on your server** (Postgres + disk) and are never sent to an external API.
+Ask questions about your own files: **PDF, DOCX, TXT, MD, CSV** (max 20 MB). Files and their text stay **only on your server** (Postgres + disk) and are never sent to an external API.
 
 **Two ways:**
 - **📎 Attach to a chat:** the composer's 📎 button, or drag-drop / paste a file onto the composer. The chip shows "Reading…" → ask once it's ready. The file is used **only in that chat**.
@@ -636,13 +636,26 @@ Turn on **Agent** under the message box. Sahu can then use tools over several st
 | 📄 `search_my_docs` | Searches your uploaded documents, cites `[Doc: file, p.N]` | A ready document |
 | 💾 `remember` / 🧠 `recall` | Saves / lists facts in your memory (same list as Settings → Memory) | — |
 | 📝 `create_file` | Makes a downloadable .md / .csv / .txt (download button in the step list) | — |
-| 🐍 `run_python` | **Not yet** — needs Pyodide (≈14 MB download); waiting for approval | — |
+| 🐍 `run_python` | Runs Python (numpy, pandas, matplotlib) in a sandbox; reads this chat's CSV/TXT/MD files from `/data`, charts appear under the steps, files saved to `/out/` get a download button | `AGENT_PYTHON=on` |
 
 How it works: the model gets the tools through Ollama's `tools` parameter and calls one at a time
 (`lib/agent/loop.ts`). Limits: **`AGENT_MAX_STEPS`** tool steps (default 8) and **`AGENT_BUDGET_SECONDS`**
 (default 180 — the build prompt says 90 s, but one thinking step alone takes 30–150 s on a 4 GB GPU). When a limit is hit,
 a tool the model already asked for still runs, then it must answer with what it has. Each tool result is cut to fit the
 small context window. **Stop** works at any step.
+
+**🐍 Python sandbox, without Docker** (`lib/agent/python.ts`, `sandbox/python-runner.mjs`): Python is
+[Pyodide](https://pyodide.org) (CPython compiled to WebAssembly, MPL-2.0, npm `pyodide`, ~14 MB). Each run is a
+**separate Node process** with Node's permission model: it may read only Pyodide and its package cache, write only that
+cache, and can't start programs, workers or native add-ons; `eval`/`new Function` are disabled. Inside, Python's bridges to
+JavaScript (`js`, `pyodide_js`) are removed, `os.system`/`subprocess` refuse, sockets have no network, and the
+filesystem is in memory (`/data` in, `/out` out — never your disk). The server's environment variables (secrets) are not
+passed in. Limits: **`PYTHON_TIMEOUT_SECONDS`** (default 10, counted after packages load), **`PYTHON_MEMORY_MB`**
+(default 1024 — the build prompt says 256 MB, but Pyodide + pandas + matplotlib alone take ~300–400 MB; a watchdog kills
+the process above it), output capped, one run at a time. Why the separate process matters: in Node, Pyodide's
+`os.system` reaches the real `child_process` — the permission model is what blocks it (tested: `lib/agent/python.test.ts`).
+First use of numpy/pandas/matplotlib downloads them once from Pyodide's CDN (~17 MB) into `apps/web/data/pyodide-cache`;
+after that they load offline. `AGENT_PYTHON=off` turns the tool off.
 
 Safety: every tool call is logged in the `tool_calls` table (user, tool, ok, time — no arguments, they can be personal),
 and each user gets **`AGENT_TOOL_CALLS_PER_DAY`** calls per 24 h (default 150; admins unlimited). The toggle only
@@ -653,7 +666,7 @@ Measured on this PC (GTX 1050 Ti, qwen3:4b): "1234 × 5678 + 99" → 🧮 → co
 🔎 + 📖 → cited answer in ~150 s. Agent answers are slower than normal chat; use it when you need tools.
 
 Tests: `pnpm --filter @sahu/web test lib/agent` (calculator, every tool, the loop's limits/cap/errors, source numbering,
-the chat stream).
+the chat stream, and real sandbox runs: timeout, memory limit, cancel, blocked escapes).
 
 ---
 
@@ -777,6 +790,6 @@ LICENSES.md            the license of every dependency
 | 9 | `sahu-nano` from scratch | 🧪 model code, own tokenizer + training notebook, CPU server ✅ (syntax-checked; not run yet) · Colab training run pending |
 | 10 | Deployment (PC / Oracle Free / HF Space) | 🟡 PC + free Cloudflare quick tunnel live-checked 2026-12-12 (`share-sahu.cmd`): public https signup, login, chat (107 s answer streamed fine), Secure cookies. Oracle Free VM / HF Space still to do |
 | 11 | Model registry, router, capability flags | ✅ registry + fast/main router + /admin model switch + feature flags (§5.9), 2026-12-17 |
-| 12 | Agent mode + tools + Python sandbox | 🟡 agent loop + 8 tools + step list + tool log/daily cap ✅ (live-checked 2026-12-17: calculator, search → read → cited answer); 🐍 Python sandbox waits for the Pyodide download |
+| 12 | Agent mode + tools + Python sandbox | ✅ agent loop + 9 tools + step list + tool log/daily cap; 🐍 Pyodide sandbox in a locked-down process (live-checked 2026-12-17: calculator, search → read → cited answer, CSV → average + chart) |
 | 13–18 | Research, vision, MCP, DPO… | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |
