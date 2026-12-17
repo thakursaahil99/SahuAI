@@ -62,6 +62,8 @@ export interface RunOptions {
   documentIds?: string[];
   /** Knowledge bases to search for this turn. */
   knowledgeBaseIds?: string[];
+  /** @mentioned library files, for this message only. */
+  mentionedDocumentIds?: string[];
   /** 🤖 Agent mode (Phase 12): tools over several steps. */
   agent?: boolean;
   /** 📷 Photos for this turn (Phase 14), shrunk data URLs. */
@@ -200,6 +202,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           deepThink: opts.deepThink,
           documentIds: opts.documentIds ?? [],
           knowledgeBaseIds: opts.knowledgeBaseIds ?? [],
+          mentionedDocumentIds: opts.mentionedDocumentIds ?? [],
           agent: opts.agent ?? false,
           images: opts.images ?? [],
           agentId: opts.agentId ?? null,

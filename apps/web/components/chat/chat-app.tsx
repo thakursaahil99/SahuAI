@@ -6,7 +6,9 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { AgentInfo, SearchMode, StoredMessage } from "@sahu/shared";
 import { SahuOrb } from "@/components/orb/sahu-orb";
-import { firstName, greetingFor, takePendingPrompt } from "@/lib/greeting";
+import { planSend, type MentionSources } from "@/lib/composer/commands";
+import { firstName, greetingFor, setPendingPrompt, takePendingPrompt } from "@/lib/greeting";
+import { apiFetch, errorMessage } from "./api-fetch";
 import { AttachButton, AttachmentChips, KnowledgeBasePicker, useAttachments } from "./attachments";
 import { isPhoto, PhotoButton, PhotoChips, usePhotos } from "./photos";
 import { MicButton } from "./voice";
@@ -66,6 +68,41 @@ export function ChatApp({ conversationId, initialMessages, title, agent: sahuAge
     onActivity: (id) => shell.upsert({ id }),
   });
 
+  // "/" commands and "@" mentions (lib/composer/commands.ts).
+  const commandFeatures = { agent: Boolean(shell.features.agent), search: shell.features.search, imageGen: Boolean(shell.features.imageGen) };
+  /** What "/agent", "@web" or "@file" added to the last message: Regenerate and Edit keep it. */
+  const lastExtras = useRef<RunOptions | null>(null);
+  const sendText = async (text: string, sources: MentionSources, base: RunOptions): Promise<string | null> => {
+    const plan = planSend(text, sources, { ...commandFeatures, hasAttachments: docs.documentIds.length > 0, hasMessages: chat.messages.length > 0 });
+    if (plan.type === "error") return plan.message;
+    if (plan.type === "research") {
+      const res = await apiFetch("/api/research", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: plan.question }) });
+      if (!res.ok) return errorMessage(res);
+      window.location.assign(`/research/${((await res.json()) as { job: { id: string } }).job.id}`);
+      return null;
+    }
+    if (plan.type === "open") {
+      if (plan.prompt) setPendingPrompt(plan.prompt, { deepThink: base.deepThink });
+      window.location.assign(plan.href); // a full load, so a new chat page picks the prompt up
+      return null;
+    }
+    const run: RunOptions = {
+      ...base,
+      ...(plan.agent && { agent: true }),
+      ...(plan.web !== undefined && shell.features.search && { search: plan.web ? ("on" as const) : ("off" as const) }),
+      ...(plan.documentIds.length > 0 && { mentionedDocumentIds: plan.documentIds }),
+    };
+    lastExtras.current = { agent: plan.agent, search: run.search === "on" && plan.web ? "on" : "auto", mentionedDocumentIds: run.mentionedDocumentIds } as RunOptions;
+    stickToBottom.current = true;
+    chat.send(plan.text, run);
+    return null;
+  };
+  /** Options for Regenerate / Edit: today's toggles plus what the message itself asked for. */
+  const rerunOpts = (): RunOptions => {
+    const x = lastExtras.current;
+    return x ? { ...opts, agent: opts.agent || x.agent, search: x.search === "on" ? "on" : opts.search, mentionedDocumentIds: x.mentionedDocumentIds } : opts;
+  };
+
   // A new chat gets its URL via replaceState, so the /chat page instance stays mounted.
   // When the user then opens "Nayi chat" (/chat again), React reuses it: start fresh.
   // Only react to the path *changing* to /chat, never to a render that happens
@@ -80,6 +117,7 @@ export function ChatApp({ conversationId, initialMessages, title, agent: sahuAge
     if (cameBack && conversationId === null) {
       reset();
       resetDocs();
+      lastExtras.current = null;
     }
   }, [pathname, conversationId, reset, resetDocs]);
 
@@ -91,7 +129,9 @@ export function ChatApp({ conversationId, initialMessages, title, agent: sahuAge
     const pending = takePendingPrompt();
     if (!pending) return;
     if (pending.deepThink) setDeepThink(true);
-    chat.send(pending.text, { ...opts, deepThink: pending.deepThink || opts.deepThink });
+    void sendText(pending.text, { documents: [], agents: [] }, { ...opts, deepThink: pending.deepThink || opts.deepThink }).then((problem) => {
+      if (problem) setDictated({ text: pending.text, id: 0 }); // couldn't run it: put it in the box
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
@@ -165,8 +205,8 @@ export function ChatApp({ conversationId, initialMessages, title, agent: sahuAge
                 canEdit={i === lastUserIdx}
                 canRegenerate={i === lastIdx && m.role === "assistant"}
                 busy={chat.isStreaming}
-                onEdit={(text) => chat.editLast(text, opts)}
-                onRegenerate={() => chat.regenerate(opts)}
+                onEdit={(text) => chat.editLast(text, rerunOpts())}
+                onRegenerate={() => chat.regenerate(rerunOpts())}
                 onFeedback={(v) => void chat.setFeedback(m.id, v)}
                 canSpeak={shell.features.voice?.tts}
               />
@@ -189,10 +229,11 @@ export function ChatApp({ conversationId, initialMessages, title, agent: sahuAge
           onAgentChange={setAgent}
           search={shell.features.search ? search : null}
           onSearchChange={setSearch}
-          onSend={(text) => {
-            stickToBottom.current = true;
-            chat.send(text, photos.urls.length ? { ...opts, images: photos.urls } : opts);
-            photos.clear();
+          commands={commandFeatures}
+          onSend={async (text, sources) => {
+            const problem = await sendText(text, sources, photos.urls.length ? { ...opts, images: photos.urls } : opts);
+            if (!problem) photos.clear();
+            return problem;
           }}
           onStop={chat.stop}
           attachments={

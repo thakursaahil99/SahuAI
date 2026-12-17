@@ -2,8 +2,9 @@
 
 import { ArrowLeft, Download, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
+import { takePendingPrompt } from "@/lib/greeting";
 
 type Size = "square" | "portrait" | "landscape";
 
@@ -14,6 +15,12 @@ export function ImageStudio({ detail }: { detail: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [images, setImages] = useState<{ src: string; prompt: string; seconds: number }[]>([]);
+
+  // "/image a red fort" typed in the chat lands here, ready to check and send.
+  useEffect(() => {
+    const pending = takePendingPrompt();
+    if (pending) setPrompt(pending.text.slice(0, 1000));
+  }, []);
 
   const make = async (e: React.FormEvent) => {
     e.preventDefault();

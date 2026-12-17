@@ -827,6 +827,24 @@ goes through the gate like any other version.
 
 Tests: `pnpm --filter @sahu/web test lib/guard lib/evals lib/chat/guarded lib/admin`.
 
+### 5.16 ⌨️ Slash commands and @ mentions
+
+Type `/` at the start of a message, or `@` anywhere (`lib/composer/commands.ts`). Arrow keys + Enter/Tab pick, Esc closes.
+
+| Type | What it does |
+|---|---|
+| `/research <question>` | starts a Deep Research report |
+| `/image <description>` | opens the image page with the text filled in (only on servers with the GPU image service) |
+| `/code <what>` | complete, working code + a short explanation |
+| `/translate <text>` | Hindi/Hinglish → English, English → Hindi; `/translate to Marathi …` for another language |
+| `/summarize [text]` | a text, a mentioned file, the attached files, or this chat |
+| `/agent <task>` | agent mode for this one message |
+| `@file name` | uses a file from your library for this message (it isn't attached to the chat) |
+| `@agent name` | opens a new chat with that Sahu Agent and asks it |
+| `@web` | forces a web search for this message |
+
+Commands a server can't do aren't offered. Tests: `pnpm --filter @sahu/web test lib/composer`.
+
 ---
 
 ## 6. GPU (optional)
@@ -943,7 +961,7 @@ LICENSES.md            the license of every dependency
 | 3 | Web search (SearXNG or DuckDuckGo) + citations | ✅ live-checked 2026-12-12 without Docker (`SEARCH_PROVIDER=duckduckgo`): search → read 4 pages → answer with [1] [4] [6] + source cards; `duckduckgo_search` health 🟢. SearXNG path covered by tests |
 | 4 | Documents + RAG | ✅ live-checked 2026-12-12: upload → ready, correct answer with `[Doc: handbook.md]`, another user can't see the file, interrupted upload marked failed cleanly |
 | 5 | `sahu-1` fine-tune (Colab/Kaggle) | 🧪 dataset + notebooks + eval ready; GPU training + live eval pending |
-| 6 | PWA + new UI | ✅ PWA, themes, home, landing, settings, memory, Ctrl+K, generative UI, i18n; Lighthouse ≥ 95 on home/login/status, 100 on a11y/SEO · phone install test, slash commands / `@` mentions pending |
+| 6 | PWA + new UI | ✅ PWA, themes, home, landing, settings, memory, Ctrl+K, generative UI, i18n; Lighthouse ≥ 95 on home/login/status, 100 on a11y/SEO , slash commands + `@` mentions (§5.16, checked in a real browser 2026-12-17) · phone install test pending |
 | 7 | Voice (whisper.cpp + Piper) | 🧪 STT + TTS APIs, mic + read-aloud UI, Docker images ✅ (tests; live whisper + Piper round trip; Piper image built) · whisper image build, browser click-through, Hindi voice decision pending |
 | 8 | Admin dashboard | ✅ live-checked 2026-12-12: admin overview, non-admin → 404, consistent DB backup download (`/admin`) |
 | 9 | `sahu-nano` from scratch | 🧪 model code, own tokenizer + training notebook, CPU server ✅ (syntax-checked; not run yet) · Colab training run pending |

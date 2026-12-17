@@ -3,6 +3,8 @@
 import { ArrowUp, Bot, Brain, Globe, Square } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_MESSAGE_CHARS, type SearchMode } from "@sahu/shared";
+import type { ComposerFeatures, MentionSources } from "@/lib/composer/commands";
+import { useComposerMenu } from "./composer-menu";
 
 interface Props {
   busy: boolean;
@@ -14,7 +16,10 @@ interface Props {
   /** null = web search not available on this server (toggle hidden). */
   search: SearchMode | null;
   onSearchChange: (m: SearchMode) => void;
-  onSend: (text: string) => void;
+  /** Returns a message when it couldn't be sent (shown under the box; the text stays). */
+  onSend: (text: string, sources: MentionSources) => Promise<string | null>;
+  /** Turns on "/" commands and "@" mentions, for what this server can do. */
+  commands?: ComposerFeatures;
   onStop: () => void;
   /** Shown above the text box (e.g. attached-file chips). */
   attachments?: ReactNode;
@@ -44,6 +49,7 @@ export function Composer({
   search,
   onSearchChange,
   onSend,
+  commands,
   onStop,
   attachments,
   tools,
@@ -54,6 +60,9 @@ export function Composer({
   const [dragging, setDragging] = useState(false);
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const sending = useRef(false);
+  const menu = useComposerMenu({ text, setText, box: ref, features: commands });
 
   // Dictated text lands after whatever is typed already; the cursor goes to the end.
   useEffect(() => {
@@ -85,9 +94,21 @@ export function Composer({
   const canSend = !busy && !blockedReason && text.trim().length > 0 && !tooLong;
 
   const submit = () => {
-    if (!canSend) return;
-    onSend(text);
+    if (!canSend || sending.current) return;
+    sending.current = true;
+    const typed = text;
     setText("");
+    setNotice(null);
+    void menu
+      .sourcesFor(typed)
+      .then((sources) => onSend(typed, sources))
+      .catch(() => "Couldn't connect to the server 📡")
+      .then((problem) => {
+        sending.current = false;
+        if (!problem) return;
+        setNotice(problem);
+        setText((now) => now || typed);
+      });
   };
 
   return (
@@ -111,10 +132,16 @@ export function Composer({
         const files = Array.from(e.dataTransfer.files);
         if (files.length) onFiles(files);
       }}
-      className={`rounded-3xl border bg-panel p-2 shadow-2xl shadow-black/40 backdrop-blur focus-within:border-primary/50 ${
+      className={`relative rounded-3xl border bg-panel p-2 shadow-2xl shadow-black/40 backdrop-blur focus-within:border-primary/50 ${
         dragging ? "border-primary-2 ring-2 ring-primary-2/40" : "border-white/10"
       }`}
     >
+      {menu.menu}
+      {notice && (
+        <p role="alert" className="px-3 pt-1 pb-2 text-sm text-warn">
+          {notice}
+        </p>
+      )}
       {attachments}
       <label htmlFor="composer" className="sr-only">
         Ask Sahu
@@ -123,7 +150,15 @@ export function Composer({
         id="composer"
         ref={ref}
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setNotice(null);
+          menu.onCaret(e.target.selectionStart);
+        }}
+        onSelect={(e) => menu.onCaret(e.currentTarget.selectionStart)}
+        role="combobox"
+        aria-autocomplete="list"
+        {...menu.inputProps}
         onPaste={(e) => {
           if (!onFiles) return;
           const files = Array.from(e.clipboardData.files);
@@ -132,6 +167,7 @@ export function Composer({
           onFiles(files);
         }}
         onKeyDown={(e) => {
+          if (menu.onKeyDown(e)) return;
           // Enter sends, Shift+Enter = new line. Skip while an IME (e.g. Hindi keyboard) is composing.
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();
@@ -139,7 +175,7 @@ export function Composer({
           }
         }}
         rows={1}
-        placeholder="Ask anything… in English, Hindi or Hinglish"
+        placeholder={commands ? "Ask anything… or type / and @" : "Ask anything… in English, Hindi or Hinglish"}
         // 16px minimum so iOS Safari doesn't zoom in on focus.
         className="block max-h-[220px] w-full resize-none bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted/70"
       />

@@ -158,7 +158,7 @@ export async function POST(req: NextRequest) {
     const agentKb = agentRow?.knowledgeBaseId && agentRow.ownerId === user.id ? [agentRow.knowledgeBaseId] : [];
     const turnDocs = await documentsForTurn(db, user.id, {
       conversationId,
-      documentIds: input.documentIds,
+      documentIds: [...input.documentIds, ...input.mentionedDocumentIds],
       knowledgeBaseIds: [...new Set([...input.knowledgeBaseIds, ...agentKb])],
     });
     const previousUserMessage = [...history].reverse().find((m) => m.role === "user")?.content;

@@ -57,7 +57,7 @@ export const AGENT_PROMPT = [
 
 /** Said explicitly for Hinglish only: evals showed qwen3:4b answering it in Devanagari despite the general rule. */
 export const HINGLISH_PROMPT =
-  "The user's message is in Hinglish (Hindi written in English letters). Write your reply in Hinglish too, in English letters, e.g. \"Shimla Himachal ki capital hai.\" Do not use Devanagari script unless the user asks for it.";
+  "The user's message is in Hinglish (Hindi written in English letters). Write your reply in Hinglish too, in English letters, e.g. \"Shimla Himachal ki capital hai.\" Do not use Devanagari script. Only if the user asks for another language or script (for example a translation), use that one.";
 
 /** For voice calls: the answer is spoken sentence by sentence, so long or formatted replies sound bad and are slow. */
 export const VOICE_PROMPT =

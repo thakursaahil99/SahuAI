@@ -34,6 +34,8 @@ export const chatRequestSchema = z.object({
   agent: z.boolean().default(false),
   /** Documents to use for this message (Phase 4). Ones attached to the chat are used automatically. */
   documentIds: z.array(z.uuid()).max(20).default([]),
+  /** @mentioned library files: read for this message only, never attached to the chat. */
+  mentionedDocumentIds: z.array(z.uuid()).max(20).default([]),
   /** Knowledge bases to search for this message (Phase 4). */
   knowledgeBaseIds: z.array(z.uuid()).max(5).default([]),
   /** 🤖 Custom Sahu Agent to talk to (Phase 16). Only used when starting a new chat; the chat remembers it. */
