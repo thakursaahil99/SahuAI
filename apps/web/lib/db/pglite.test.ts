@@ -39,5 +39,5 @@ describe("pglite: embedded database mode", () => {
     const lock = `${path.join(tmp, "pgdata")}.lock`;
     expect(existsSync(lock)).toBe(true);
     expect(readFileSync(lock, "utf8").trim()).toBe(String(process.pid));
-  });
+  }, 120_000); // writes a whole database to disk: slow when all test files run at once
 });
