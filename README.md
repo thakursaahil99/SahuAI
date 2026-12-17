@@ -55,7 +55,15 @@ router setup. Notes: this PC must stay on with the window open; the link changes
 use a named tunnel with your own domain); set `TRUSTED_IP_HEADER=cf-connecting-ip` in `.env` so rate limits see each
 visitor's real IP. Anyone with the link can sign up — set Sign-ups to "invite" or "closed" in `/admin` if you want to limit that.
 
-> **Why not Vercel?** Vercel runs short-lived functions: it can't keep the AI model (Ollama, ~4 GB RAM) running, its
+**Permanent address with Vercel (free):** the tunnel link changes on every start, so a tiny Vercel project can sit in front
+of it: `https://sahu-ai.vercel.app` → the current link → this PC. Once: `npm i -g vercel`, `vercel login`, then
+`node infra/scripts/vercel-proxy.mjs setup <project-name>`. After that `share-sahu.cmd` re-points it on every start (the
+address is also in `.vercel-proxy/address.txt`). Only one routing rule is deployed, none of the app; the PC must still be
+on, and everything people type passes through Vercel and Cloudflare (encrypted on the way, but both could read it). The rule adds a
+secret so the app can trust the visitor IP Vercel reports for its login limits. Checked 2026-12-17: sign-up, login,
+answers streaming for 190 s.
+
+> **Why not run it all on Vercel?** Vercel runs short-lived functions: it can't keep the AI model (Ollama, ~4 GB RAM) running, its
 > disk doesn't keep the embedded database or uploads, and a CPU answer (1–4 min) is close to its time limit. Hosting the
 > web part there would need a hosted Postgres and a third-party AI API, which breaks the "self-hosted" rule.
 

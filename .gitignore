@@ -12,6 +12,10 @@ next-env.d.ts
 # MCP servers file (can hold tokens)
 /mcp.json
 
+# permanent Vercel address (holds a secret, infra/scripts/vercel-proxy.mjs)
+/.vercel-proxy/
+.vercel
+
 # env / secrets — kabhi commit mat karna
 .env
 .env.*

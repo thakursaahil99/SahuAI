@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   if (blocked) return blocked;
 
   const env = getEnv();
-  const ipKey = clientIp(req, env.TRUSTED_IP_HEADER);
+  const ipKey = clientIp(req, env.TRUSTED_IP_HEADER, env.PROXY_SECRET);
   const { signupByIp } = getAuthLimiters({ loginFailsPerIp: env.LOGIN_FAILS_PER_IP, signupsPerIpPerHour: env.SIGNUPS_PER_IP_PER_HOUR });
   const limit = signupByIp.check(ipKey);
   if (!limit.ok) {

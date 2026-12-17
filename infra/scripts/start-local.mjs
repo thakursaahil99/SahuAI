@@ -13,7 +13,8 @@
  *
  * Flags: --rebuild (force a build), --no-open (don't open the browser),
  *        --public (also open a free Cloudflare quick tunnel → a public https://….trycloudflare.com link;
- *                  needs cloudflared installed, no Cloudflare account. The link changes on every start).
+ *                  needs cloudflared installed, no Cloudflare account. The link changes on every start;
+ *                  infra/scripts/vercel-proxy.mjs gives it a permanent https://….vercel.app address).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -21,6 +22,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { networkInterfaces } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProxySetUp, pointVercelAt, proxySecret } from "./vercel-proxy.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const webDir = path.join(repoRoot, "apps", "web");
@@ -154,7 +156,8 @@ say(`starting on ${url} …`);
 if (!Number.isInteger(port) || port < 1 || port > 65535) fail(`SAHU_PORT must be a port number, got "${process.env.SAHU_PORT}"`);
 const server = spawn(`pnpm --filter @sahu/web exec next start -p ${port}`, {
   cwd: repoRoot,
-  env: { ...childEnv, NODE_ENV: "production" },
+  // The secret lets the app trust the visitor IP that our own Vercel proxy reports.
+  env: { ...childEnv, NODE_ENV: "production", ...(args.has("--public") && isProxySetUp() && { PROXY_SECRET: proxySecret() }) },
   stdio: "inherit",
   shell: true,
 });
@@ -203,6 +206,18 @@ async function warmUpModel() {
   }
 }
 
+/** Points the permanent Vercel address at this start's tunnel link. */
+async function updateVercel(link, attempt = 1) {
+  try {
+    const address = await pointVercelAt(link);
+    console.log(`\n  ⭐ Permanent link: ${address}\n`);
+  } catch (err) {
+    if (attempt >= 5) return say(`⚠ couldn't update the Vercel address (${err.message}). The link above still works.`);
+    say(`⚠ couldn't update the Vercel address, trying again in ${20 * attempt} s…`);
+    setTimeout(() => void updateVercel(link, attempt + 1), 20_000 * attempt);
+  }
+}
+
 /** Free public link: Cloudflare quick tunnel (https, no account, no open ports on the router). */
 function startTunnel(attempt = 1) {
   const candidates = isWin
@@ -227,6 +242,7 @@ function startTunnel(attempt = 1) {
       console.log(`\n  🌍 Public link (works from anywhere, keep this window open): ${m[0]}\n`);
       // The link changes on every start: keep the current one in a file too (gitignored).
       writeFileSync(path.join(repoRoot, "public-url.txt"), `${m[0]}\n`);
+      if (isProxySetUp()) void updateVercel(m[0]);
     }
   };
   tunnel.stdout.on("data", watch);

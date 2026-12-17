@@ -53,6 +53,12 @@ describe("clientIp", () => {
       "198.51.100.7",
     );
     expect(clientIp(req({}))).toBe("unknown");
+    // Our Vercel proxy: its visitor IP counts only together with the secret.
+    const secret = "s".repeat(40);
+    const via = { "cf-connecting-ip": "64.1.1.1", "x-vercel-forwarded-for": "203.0.113.50" };
+    expect(clientIp(req({ ...via, "x-sahu-proxy": secret }), "cf-connecting-ip", secret)).toBe("203.0.113.50");
+    expect(clientIp(req({ ...via, "x-sahu-proxy": "wrong" }), "cf-connecting-ip", secret)).toBe("64.1.1.1");
+    expect(clientIp(req({ ...via, "x-sahu-proxy": "" }), "cf-connecting-ip")).toBe("64.1.1.1");
   });
 });
 
