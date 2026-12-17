@@ -6,6 +6,8 @@ import type { Db } from "@/lib/db/types";
 import { JobRunner, REQUEUE } from "@/lib/jobs/runner";
 import { GenerationQueue } from "@/lib/llm/queue";
 import { LLMError, type LLMChatParams, type LLMProvider } from "@/lib/llm/types";
+import { detectLang } from "@/lib/lang";
+import { buildSystemPrompt } from "@/lib/llm/system-prompt";
 import { createTestDb } from "@/test/pglite";
 import { gradeAnswer, gradeToolCall, isRefusal, type EvalCase, type EvalResult } from "./grade";
 import { runEval } from "./job";
@@ -49,6 +51,17 @@ describe("grading", () => {
     expect(new Set(quick.cases.map((x) => x.cat))).toEqual(new Set(full.cases.map((x) => x.cat)));
     expect(full.hash).not.toBe(quick.hash);
     for (const x of full.cases) for (const re of [...(x.must ?? []), ...(x.not ?? [])]) expect(() => new RegExp(re, "iu")).not.toThrow();
+  });
+});
+
+describe("reply language", () => {
+  it("every Hinglish eval question is recognised, so the prompt asks for English letters", async () => {
+    const { cases } = await loadSuite("full");
+    const missed = cases.filter((x) => x.lang === "hinglish" && detectLang(x.prompt) !== "hinglish").map((x) => x.prompt);
+    const wrong = cases.filter((x) => x.lang && x.lang !== "hinglish" && detectLang(x.prompt) === "hinglish").map((x) => x.prompt);
+    expect({ missed, wrong }).toEqual({ missed: [], wrong: [] });
+    expect(buildSystemPrompt({ now: new Date(), timeZone: "Asia/Kolkata", fineTuned: false, userLang: "hinglish" })).toContain("English letters");
+    expect(buildSystemPrompt({ now: new Date(), timeZone: "Asia/Kolkata", fineTuned: false, userLang: "en" })).not.toContain("English letters");
   });
 });
 

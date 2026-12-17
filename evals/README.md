@@ -12,7 +12,7 @@ Held-out questions that every model version answers before it may go live. Run t
 Speed (median, slowest 5 %, tokens per second) is measured on the same run.
 
 **Quick** takes the first 3 of each topic, to look for obvious breakage. **Full** runs everything; with the
-thinking-only `qwen3:4b` on a 4 GB GPU expect several hours. It runs question by question between chats and other
+thinking-only `qwen3:4b` on a 4 GB GPU expect about 10 hours (measured: 1–5 minutes per answer), and 1–1½ for Quick. It runs question by question between chats and other
 background jobs, saves after each one and continues after a restart.
 
 ## The gate

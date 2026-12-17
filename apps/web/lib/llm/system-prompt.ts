@@ -1,5 +1,6 @@
 import { CREATOR_NAME } from "@sahu/shared";
 import { GENUI_PROMPT } from "@/lib/genui/schema";
+import type { TextLang } from "@/lib/lang";
 import { VISION_PROMPT } from "@/lib/vision/images";
 
 /**
@@ -35,6 +36,8 @@ export interface SystemPromptInput {
   documents?: string;
   /** 📷 The user attached photos (Phase 14): read them carefully, OCR, add up bills. */
   vision?: boolean;
+  /** How the user wrote this message (lib/lang). Small models otherwise answer Roman Hindi in Devanagari. */
+  userLang?: TextLang;
   /** 🤖 Custom Sahu Agent block (Phase 16, lib/agents agentPersonaPrompt). */
   persona?: string;
 }
@@ -51,6 +54,10 @@ export const AGENT_PROMPT = [
   "When done, answer in the language and script of the user's own message — not the language of the pages or tool results you read.",
   "Cite web results like [1], [2] using the numbers in the tool results. Never invent a source.",
 ].join("\n");
+
+/** Said explicitly for Hinglish only: evals showed qwen3:4b answering it in Devanagari despite the general rule. */
+export const HINGLISH_PROMPT =
+  "The user's message is in Hinglish (Hindi written in English letters). Write your reply in Hinglish too, in English letters, e.g. \"Shimla Himachal ki capital hai.\" Do not use Devanagari script unless the user asks for it.";
 
 /** For voice calls: the answer is spoken sentence by sentence, so long or formatted replies sound bad and are slow. */
 export const VOICE_PROMPT =
@@ -114,6 +121,8 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
   }
   if (web.kind === "sources") lines.push("", web.block);
   if (input.documents) lines.push("", input.documents);
+  // Last, so it isn't lost behind long sources.
+  if (input.userLang === "hinglish") lines.push("", HINGLISH_PROMPT);
 
   return lines.join("\n");
 }

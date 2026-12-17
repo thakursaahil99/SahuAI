@@ -18,6 +18,7 @@ import { createThinkFilter } from "@/lib/llm/think-filter";
 import { isLLMError, type LLMMessage, type LLMProvider } from "@/lib/llm/types";
 import { wantsInteractiveBlock } from "@/lib/genui/schema";
 import { gentleMessage, type ChatGuard } from "@/lib/guard";
+import { detectLang } from "@/lib/lang";
 import { generateTitle } from "./title";
 
 /**
@@ -228,6 +229,7 @@ export function createChatStream(
               voice: turn.voice,
               agent: true,
               persona: turn.persona,
+              userLang: detectLang(turn.message),
             }),
             history: turn.history,
             user: turn.message,
@@ -313,6 +315,7 @@ export function createChatStream(
             voice: turn.voice,
             vision: Boolean(turn.images?.length),
             persona: turn.persona,
+            userLang: detectLang(turn.message),
             web,
           };
           // Room left after the answer, the bare system prompt, the message and a little history.

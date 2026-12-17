@@ -1,3 +1,4 @@
+import { detectLang } from "@/lib/lang";
 import { availableTools } from "@/lib/agent/tools";
 import { buildSystemPrompt, formatPromptDate } from "@/lib/llm/system-prompt";
 import { createThinkFilter } from "@/lib/llm/think-filter";
@@ -32,6 +33,7 @@ export async function runEvalCase(c: EvalCase, deps: EvalModelDeps, signal: Abor
     timeZone: deps.timeZone,
     fineTuned: deps.fineTuned,
     agent: isTool,
+    userLang: detectLang(c.prompt),
     web: c.sources
       ? {
           kind: "sources",
