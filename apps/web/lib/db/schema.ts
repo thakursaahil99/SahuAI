@@ -441,7 +441,28 @@ export const schedules = pgTable(
   (t) => [index("schedules_due_idx").on(t.enabled, t.nextRunAt), index("schedules_user_idx").on(t.userId)],
 );
 
+// ───────────────────────── Phase 17: MCP server access tokens ─────────────────────────
+
+/** Personal tokens for using Sahu as an MCP server from other apps. Only a SHA-256 hash is stored. */
+export const apiTokens = pgTable(
+  "api_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    /** First characters, to tell tokens apart in the list ("sahu_ab12…"). */
+    prefix: text("prefix").notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("api_tokens_user_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
+export type ApiToken = typeof apiTokens.$inferSelect;
 export type Canvas = typeof canvases.$inferSelect;
 export type CanvasVersion = typeof canvasVersions.$inferSelect;
 export type SahuAgent = typeof sahuAgents.$inferSelect;

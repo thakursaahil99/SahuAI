@@ -39,6 +39,7 @@ licenses are not code licenses.
 | undici | MIT | fetch with longer timeouts for Ollama (slow CPUs read long prompts for >5 min) |
 | Pyodide | MPL-2.0 (used unmodified) | 🐍 run_python sandbox (Phase 12): CPython compiled to WebAssembly. Packages it downloads on first use: numpy, pandas, contourpy, kiwisolver, pillow, python-dateutil (BSD/HPND/Apache-2.0 style), matplotlib (PSF-style), pytz, six, cycler, pyparsing, packaging, fonttools (MIT/BSD) — all allow commercial use |
 | web-push | MPL-2.0 (used unmodified) | Web Push notifications (Phase 13): VAPID signing + payload encryption. Its deps (asn1.js, http_ece, https-proxy-agent, jws, minimist) are MIT/BSD |
+| @mlc-ai/web-llm | Apache-2.0 | 📴 On-device chat (Phase 17); runs only in the user's browser. Bundles web-runtime (TVM), web-xgrammar and web-tokenizers (Apache-2.0) |
 | @electric-sql/pglite | Apache-2.0 (+ PostgreSQL License) | Embedded database (`DATABASE_URL=pglite:…`, no Docker) + in-process Postgres for DB tests |
 | @electric-sql/pglite-pgvector | Apache-2.0 (+ pgvector: PostgreSQL License) | pgvector inside the embedded database + the RAG tests |
 | typescript | Apache-2.0 | Dev only |
@@ -74,6 +75,7 @@ The generative-UI charts (Phase 6) are our own SVG code, so no chart library is 
 | Qwen3 (`qwen3:4b`, `qwen3:1.7b`, `qwen3:8b`) | Apache-2.0 | Temporary base model; `sahu-1` (Phase 5) is fine-tuned from it |
 | Qwen3-VL (`qwen3-vl:2b`, `qwen3-vl:4b`) — optional | Apache-2.0 | 📷 Photo questions (Phase 14), only if the admin installs it |
 | FLUX.1 [schnell] — optional | Apache-2.0 | 🎨 Image generation (Phase 14) in `infra/image-gen`, GPU machines only. diffusers / transformers / accelerate (Apache-2.0), FastAPI (MIT), PyTorch (BSD-3) |
+| Qwen3-0.6B, Qwen2.5-1.5B-Instruct (MLC builds) — optional | Apache-2.0 | 📴 On-device chat (Phase 17); each user's browser downloads them from Hugging Face |
 | `sahu-1` (Phase 5, our fine-tune of Qwen3-4B) | Apache-2.0 (base model) | Made by Sahil Thakur with QLoRA; the Qwen3 license + notice travel with the GGUF (Modelfile `LICENSE`, HF model card) |
 | `sahu-nano` (Phase 9, trained from scratch) | Our code; **weights inherit the training-data terms** (CC BY-SA, see below) | Learning/demo model only; not used for Sahu's real answers |
 | nomic-embed-text (v1.5) | Apache-2.0 | Embeddings (768-dim): search passages (Phase 3) + document chunks (Phase 4) |

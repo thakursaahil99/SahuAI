@@ -9,6 +9,9 @@ out/
 next-env.d.ts
 *.tsbuildinfo
 
+# MCP servers file (can hold tokens)
+/mcp.json
+
 # env / secrets — kabhi commit mat karna
 .env
 .env.*

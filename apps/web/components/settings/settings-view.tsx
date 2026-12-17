@@ -14,6 +14,7 @@ import {
 import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
 import { BottomNav } from "@/components/nav/bottom-nav";
 import { InstallButton } from "@/components/pwa/install-button";
+import { ApiTokensSection } from "@/components/settings/api-tokens";
 import { useI18n } from "@/components/i18n/i18n-provider";
 import { useTheme } from "@/components/theme/theme-provider";
 import { LANGS, LANG_LABEL, type MessageKey } from "@/lib/i18n/messages";
@@ -162,9 +163,14 @@ export function SettingsView({
           </a>
         </Section>
 
+        <ApiTokensSection notify={notify} />
+
         <Section title={t("set.app")}>
           <div className="flex flex-wrap items-center gap-3">
             <InstallButton />
+            <Link href="/offline" className="text-sm text-muted hover:text-ink">
+              📴 On-device chat
+            </Link>
             <Link href="/status" className="text-sm text-muted hover:text-ink">
               {t("set.status")}
             </Link>

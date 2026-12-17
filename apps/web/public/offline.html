@@ -26,6 +26,8 @@
       img { width: 72px; height: 72px; border-radius: 18px; }
       h1 { font-size: 1.5rem; margin: 20px 0 8px; }
       p { color: #9a98bd; line-height: 1.6; margin: 0 0 24px; }
+      a { display: block; margin-top: 20px; color: #4fe3c1; }
+      a[hidden] { display: none; }
       button {
         font: inherit;
         font-weight: 600;
@@ -47,8 +49,15 @@
         Sahu AI needs a connection to its server to answer. This page reloads by itself when you're back online.
       </p>
       <button type="button" onclick="location.reload()">Try again</button>
+      <a id="device" href="/offline" hidden>Chat with the on-device model</a>
     </main>
     <script>
+      // Only when the user has set up on-device chat (its page is saved then).
+      if ("caches" in window && location.pathname !== "/offline") {
+        caches.match("/offline", { cacheName: "sahu-offline-app" }).then(function (hit) {
+          if (hit) document.getElementById("device").hidden = false;
+        });
+      }
       window.addEventListener("online", function () { location.reload(); });
     </script>
   </body>

@@ -1,4 +1,4 @@
-import type { AgentFile, AgentToolName, ChatSource } from "@sahu/shared";
+import type { AgentFile, AgentStepTool, AgentToolName, ChatSource } from "@sahu/shared";
 import type { LLMToolSpec } from "@/lib/llm/types";
 import { CalcError, evaluate, formatResult } from "./calculator";
 import type { PythonRunResult } from "./python";
@@ -40,7 +40,7 @@ export interface ToolOutcome {
 }
 
 export interface AgentTool {
-  name: AgentToolName;
+  name: AgentStepTool;
   spec: LLMToolSpec;
   /** Longer than the default 30 s (first Python run downloads packages). */
   timeoutMs?: number;
@@ -334,7 +334,7 @@ export function availableTools(deps: AgentToolDeps): AgentTool[] {
     remember: deps.remember,
     recall: deps.recall,
   };
-  const tools = TOOLS.filter((t) => !(t.name in need) || need[t.name] !== undefined);
+  const tools = TOOLS.filter((t) => !(t.name in need) || need[t.name as AgentToolName] !== undefined);
   if (deps.runPython) {
     const names = deps.pythonFileNames ?? [];
     tools.push({

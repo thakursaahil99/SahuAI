@@ -2,6 +2,7 @@ import "server-only";
 import { and, count, eq, gte, ne } from "drizzle-orm";
 import { toolCalls, type User } from "@/lib/db/schema";
 import { IMAGE_GEN_TOOL } from "@/lib/imagegen";
+import { getMcpAgentTools } from "@/lib/mcp";
 import type { Db } from "@/lib/db/types";
 import { getEnv } from "@/lib/env";
 import { addMemory, listMemories } from "@/lib/memory/repo";
@@ -79,7 +80,10 @@ export async function buildAgentDeps(
 
   const cap = user.role === "admin" ? null : env.AGENT_TOOL_CALLS_PER_DAY;
   return {
-    tools: availableTools(toolDeps).filter((t) => !allowedTools || allowedTools.includes(t.name)),
+    // Built-in tools, plus MCP server tools (Phase 17) in normal agent mode. A custom Sahu Agent gets only its own tools.
+    tools: allowedTools
+      ? availableTools(toolDeps).filter((t) => allowedTools.includes(t.name))
+      : [...availableTools(toolDeps), ...(await getMcpAgentTools(db).catch(() => []))],
     toolDeps,
     maxSteps: env.AGENT_MAX_STEPS,
     budgetMs: env.AGENT_BUDGET_SECONDS * 1000,

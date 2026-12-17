@@ -4,12 +4,15 @@
  * - Caches the app shell: hashed Next.js assets, icons, fonts, offline page.
  * - NEVER caches /api/* (chats, auth, streaming) or HTML pages. Pages contain
  *   private chat content, so navigations are network-only, with offline.html
- *   as the fallback when there is no connection.
+ *   as the fallback when there is no connection. The one exception is /offline
+ *   (on-device chat): it has no user data, and that page saves itself to APP_CACHE.
  * - Versioned cache; old versions are deleted on activate.
  *
  * Bump VERSION when this file or offline.html changes.
  */
-const VERSION = "sahu-shell-v2";
+const VERSION = "sahu-shell-v3";
+/** Written by components/offline/offline-chat.tsx; model weights live in web-llm's own "webllm/*" caches. */
+const APP_CACHE = "sahu-offline-app";
 const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -25,7 +28,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("sahu-shell-") && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -49,7 +52,10 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request).catch(async () => (await caches.match("/offline.html")) || Response.error()),
+      fetch(request).catch(async () => {
+        const own = url.pathname === "/offline" ? await caches.match("/offline", { cacheName: APP_CACHE }) : undefined;
+        return own || (await caches.match("/offline.html")) || Response.error();
+      }),
     );
     return;
   }

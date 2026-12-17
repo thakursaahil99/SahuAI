@@ -87,6 +87,9 @@ export type AgentToolName =
   | "create_file"
   | "run_python";
 
+/** A built-in tool, or one from an MCP server (Phase 17): mcp__<server>__<tool>. */
+export type AgentStepTool = AgentToolName | `mcp__${string}`;
+
 export const AGENT_TOOL_ICONS: Record<AgentToolName, string> = {
   web_search: "🔎",
   read_url: "📖",
@@ -114,7 +117,7 @@ export interface AgentFile {
 export interface AgentStep {
   /** 1-based, stable across the running → done/failed updates. */
   n: number;
-  tool: AgentToolName;
+  tool: AgentStepTool;
   label: string;
   status: "running" | "done" | "failed";
   /** Files and charts this step made. */

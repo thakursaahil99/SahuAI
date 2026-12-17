@@ -1,7 +1,7 @@
 "use client";
 
 import { Download, Loader2 } from "lucide-react";
-import { AGENT_TOOL_ICONS, type AgentFile, type AgentStep } from "@sahu/shared";
+import { AGENT_TOOL_ICONS, type AgentFile, type AgentStep, type AgentToolName } from "@sahu/shared";
 
 const isImage = (f: AgentFile) => Boolean(f.inline) && f.encoding === "base64" && f.mime.startsWith("image/");
 
@@ -23,7 +23,7 @@ export function AgentSteps({ steps, live }: { steps: AgentStep[]; live: boolean 
         <ol className="mt-2 space-y-1.5" aria-live={live ? "polite" : undefined}>
           {steps.map((s) => (
             <li key={s.n} className="flex flex-wrap items-center gap-2">
-              <span aria-hidden>{AGENT_TOOL_ICONS[s.tool] ?? "🛠️"}</span>
+              <span aria-hidden>{s.tool.startsWith("mcp__") ? "🔌" : (AGENT_TOOL_ICONS[s.tool as AgentToolName] ?? "🛠️")}</span>
               <span className={s.status === "failed" ? "text-fail" : undefined}>{s.label}</span>
               {s.status === "running" && <Loader2 className="size-3.5 animate-spin text-muted" aria-label="Working" />}
               {s.status === "failed" && <span className="sr-only">(failed)</span>}

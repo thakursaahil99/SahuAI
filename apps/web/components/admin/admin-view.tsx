@@ -17,14 +17,16 @@ import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
 import { CopyButton } from "@/components/chat/copy-button";
 import { ChartView } from "@/components/genui/chart";
 import { relativeTime } from "@/lib/time";
+import { McpTab } from "./mcp-tab";
 import { ModelSettings } from "./model-settings";
 
-type Tab = "overview" | "users" | "feedback" | "invites";
+type Tab = "overview" | "users" | "feedback" | "invites" | "mcp";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "users", label: "Users" },
   { id: "feedback", label: "Feedback" },
   { id: "invites", label: "Invites" },
+  { id: "mcp", label: "MCP" },
 ];
 
 type Notify = (text: string, error?: boolean) => void;
@@ -80,6 +82,7 @@ export function AdminView({ me, initialOverview }: { me: PublicUser; initialOver
         {tab === "users" && <UsersTab me={me} notify={notify} />}
         {tab === "feedback" && <FeedbackTab notify={notify} />}
         {tab === "invites" && <InvitesTab notify={notify} />}
+        {tab === "mcp" && <McpTab notify={notify} />}
       </main>
 
       {toast && (

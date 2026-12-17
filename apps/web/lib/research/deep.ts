@@ -219,7 +219,7 @@ export async function runDeepResearch(
   const md = [
     `# ${plan.title}`,
     `*Research question:* ${question}  \n*Date:* ${deps.today} · ${sources.length} sources · made by Sahu AI (check important facts).`,
-    summary ? `## Summary\n\n${keepValidCitations(summary, sources.length)}` : "",
+    summary ? `## Summary\n\n${keepValidCitations(summary.replace(/^(?:here(?:'s| is) (?:the |a )?(?:report's )?summary[^\n]*:\s*\n+)/i, ""), sources.length)}` : "",
     ...sections.map((s) => `## ${s.question}\n\n${s.text}`),
     unanswered.length ? `## Not answered\n\n${unanswered.map((q) => `- ${q} (no usable sources found)`).join("\n")}` : "",
     `## Sources\n\n${sources.map((s) => `${s.n}. [${s.title.replace(/[[\]]/g, "")}](${s.url}) — ${s.domain}`).join("\n")}`,

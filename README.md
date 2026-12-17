@@ -676,7 +676,7 @@ and as a phone/desktop push if you pressed **Notify me on this device**).
 
 What it does (`lib/research/deep.ts`):
 
-1. **Plan** — the model splits the question into 3–`RESEARCH_MAX_QUESTIONS` (default 5) web-searchable sub-questions.
+1. **Plan** — the model splits the question into 3–`RESEARCH_MAX_QUESTIONS` (default 4) web-searchable sub-questions.
 2. **Search + read** — for each one, the normal web pipeline (§5.2) with a wider net: 8 results, 4 pages read, 5 best passages.
    Sources are numbered once for the whole report (the same URL keeps its number).
 3. **Write** — one cited section per sub-question, from *only* its own sources (fits the 4k context window; page text
@@ -688,7 +688,9 @@ citations. **Download .md** gives the Markdown file; **Print / Save as PDF** use
 Hindi (Devanagari) text shaped correctly, which server-side PDF libraries without a shaping engine get wrong.
 
 Limits: **`RESEARCH_PER_DAY`** reports per user per 24 h (default 10, admins unlimited), at most 3 waiting/running per user,
-and one job runs at a time on the server (they share the GPU). A report takes ~5–15 min on a 4 GB GPU.
+and one job runs at a time on the server (they share the GPU). With the default `qwen3:4b`
+(which always thinks first) on a 4 GB GPU a 4-question report took **about an hour** (measured 2026-12-17); a non-thinking
+model or a bigger GPU is much faster. It runs in the background, so you can close the page.
 
 **Jobs** (`lib/jobs/runner.ts`): the `jobs` table *is* the queue — no Redis, no extra service. A restart re-queues
 interrupted jobs. Cancel = **Stop & delete** on the report page.
@@ -759,6 +761,39 @@ search first) and you get a 🔔 notification + Web Push with a link to the resu
 task once (not once per missed day); a task is never run twice. Up to 10 tasks per user; **Run now** to try one.
 
 Tests: `pnpm --filter @sahu/web test lib/memory lib/canvas lib/agents lib/schedules`.
+
+### 5.14 🔌 MCP · 📴 On-device chat (Phase 17)
+
+**Give the agent new tools (MCP client).** Any [Model Context Protocol](https://modelcontextprotocol.io) server can be
+plugged in without a code change; its tools then show up in 🤖 Agent mode with a 🔌 icon. Two ways:
+
+- **/admin → MCP** — add a Streamable HTTP server (name, URL, optional `Authorization` header), see its status and tools,
+  switch it on/off. Takes effect right away.
+- **A file** — copy `infra/mcp.example.json` to `mcp.json` in the repo root (git-ignored, it can hold secrets) and set
+  `MCP_CONFIG=../../mcp.json` in `.env`. Same format as other MCP apps. Local programs (`command`) can **only** be set here,
+  so a stolen admin login can't start programs on the server; they get a minimal environment (none of the app's secrets).
+
+Tool output is fenced as untrusted data. At most 30 MCP tools are offered (small models choose badly from more), and calls
+count toward `AGENT_TOOL_CALLS_PER_DAY`. A Sahu Agent with its own tool list doesn't get MCP tools.
+
+**Use Sahu from other apps (MCP server).** Settings → **MCP access tokens** → Create (shown once, stored hashed, max 10,
+delete = stops working at once). Then point any MCP app at `https://<your Sahu address>/api/mcp` with
+`Authorization: Bearer sahu_…`. Tools: `web_search`, `search_my_docs`, `recall_memories`, `remember` — always the
+token owner's own data. Example for apps that use the common JSON format:
+
+```json
+{ "mcpServers": { "sahu": { "url": "https://<your Sahu address>/api/mcp", "headers": { "Authorization": "Bearer sahu_…" } } } }
+```
+
+**On-device chat** (`/offline`, also Settings → App). A small open model runs **inside the browser** with WebGPU
+([web-llm](https://github.com/mlc-ai/web-llm)): Qwen3 0.6B (~350 MB) or Qwen2.5 1.5B (~900 MB), both Apache-2.0. Press
+**Download and start** once while online; the weights come from Hugging Face (the runtime file from GitHub) and stay in the
+browser. After that the page opens and answers with no internet. What you type there never leaves the device and isn't saved.
+While online, questions that need current information or look hard (code, long, research) offer **Ask the server**, which
+hands the question to the normal chat. Needs https (or localhost) and a WebGPU browser: recent Chrome/Edge, Safari 26+.
+Small models make many more mistakes than the server model.
+
+Tests: `pnpm --filter @sahu/web test lib/mcp lib/offline`.
 
 ---
 
@@ -886,5 +921,6 @@ LICENSES.md            the license of every dependency
 | 13 | Deep Research, background jobs, notifications | ✅ planner → per-question search + cited sections → summary with disagreements; Postgres job queue; 🔔 in-app + Web Push; .md download + print-to-PDF |
 | 14 | Vision + (GPU-only) image generation | 🧪 📷 photo upload → vision model (shrink, type check, saved with the message, bill/OCR prompt), 🎨 image service + /images hidden without GPU ✅ (tests) · live photo test needs `ollama pull qwen3-vl:2b` |
 | 16 | Long-term memory + Canvas + Sahu Agents + scheduled tasks | ✅ editable memory with opt-in auto-memory + embedding recall; canvas with versions, diff, sandboxed HTML preview, selection actions; agents with tools/KB/starters + share links; scheduled tasks on the job queue with notifications (tests) |
-| 17–18 | MCP, on-device mode, DPO loop, evals, guardrails | |
+| 17 | MCP (client + server), on-device mode | 🧪 plug in MCP servers from /admin or a file, Sahu as an MCP server with personal tokens (live-checked over HTTP 2026-12-17), /offline page opens with the server stopped (checked in headless Chrome) · a real on-device answer still needs a one-time model download in a browser |
+| 18 | DPO loop, evals, guardrails | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |
