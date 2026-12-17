@@ -63,7 +63,7 @@ export function AdminView({ me, initialOverview }: { me: PublicUser; initialOver
       </header>
 
       <nav aria-label="Admin sections" className="mx-auto max-w-6xl px-4">
-        <div role="tablist" className="flex gap-1 overflow-x-auto border-b border-white/10">
+        <div role="tablist" className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-white/10">
           {TABS.map((t) => (
             <button
               key={t.id}

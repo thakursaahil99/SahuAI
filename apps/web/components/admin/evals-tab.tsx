@@ -160,7 +160,7 @@ export function EvalsTab({ notify }: { notify: (text: string, error?: boolean) =
                       </p>
                     </td>
                     <td className="px-3 py-2 tabular-nums">
-                      {r.score.pass}/{r.score.total} ({pct(r.score)})
+                      {r.score.total ? `${r.score.pass}/${r.score.total} (${pct(r.score)})` : "–"}
                     </td>
                     {cats.map((c) => (
                       <td key={c} className="px-3 py-2 tabular-nums">
@@ -169,8 +169,14 @@ export function EvalsTab({ notify }: { notify: (text: string, error?: boolean) =
                     ))}
                     <td className={`px-3 py-2 tabular-nums ${r.score.criticalFailed.length ? "text-fail" : ""}`}>{r.score.criticalFailed.length}</td>
                     <td className="px-3 py-2 tabular-nums" title="median · slowest 5% · tokens per second">
-                      {seconds(r.score.latencyP50Ms)} · p95 {seconds(r.score.latencyP95Ms)}
-                      <span className="block text-xs text-muted">{r.score.tokensPerSec.toFixed(1)} tok/s</span>
+                      {r.score.total === 0 ? (
+                        "–"
+                      ) : (
+                        <>
+                          {seconds(r.score.latencyP50Ms)} · p95 {seconds(r.score.latencyP95Ms)}
+                          <span className="block text-xs text-muted">{r.score.tokensPerSec.toFixed(1)} tok/s</span>
+                        </>
+                      )}
                     </td>
                     <td className="px-3 py-2">
                       <button

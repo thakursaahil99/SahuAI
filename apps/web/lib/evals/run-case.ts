@@ -56,7 +56,9 @@ export async function runEvalCase(c: EvalCase, deps: EvalModelDeps, signal: Abor
     model: deps.model,
     messages: [{ role: "system", content: system }, { role: "user", content: c.prompt }],
     think: false,
-    temperature: 0,
+    // Same sampling as the chat. Temperature 0 made thinking models reason in circles (qwen3:4b: 1,500+ tokens for "who made you").
+    temperature: 0.7,
+    topP: 0.8,
     maxTokens: 1500,
     signal,
     ...(isTool && { tools: TOOL_SPECS }),

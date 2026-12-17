@@ -13,9 +13,11 @@ export function ApiTokensSection({ notify }: { notify: (text: string, error?: bo
   const [fresh, setFresh] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
-  const endpoint = typeof window === "undefined" ? "/api/mcp" : `${window.location.origin}/api/mcp`;
+  // The full address is only known in the browser; set after mount so server and browser render the same first.
+  const [endpoint, setEndpoint] = useState("/api/mcp");
 
   useEffect(() => {
+    setEndpoint(`${window.location.origin}/api/mcp`);
     void apiFetch("/api/account/tokens").then(async (res) => {
       if (res.ok) setTokens(((await res.json()) as { tokens: TokenItem[] }).tokens);
     });
