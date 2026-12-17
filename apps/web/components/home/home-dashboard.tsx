@@ -1,12 +1,13 @@
 "use client";
 
-import { ArrowUp, Brain, Command, FileText, Globe, ImageIcon, MessageSquare, Mic } from "lucide-react";
+import { ArrowUp, BookOpenText, Brain, Command, FileText, Globe, ImageIcon, MessageSquare, Mic } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType } from "react";
 import { MAX_MESSAGE_CHARS, PRODUCT_NAME, type ConversationListItem, type PublicUser } from "@sahu/shared";
 import { openCommandPalette } from "@/components/command/command-palette";
 import { BottomNav } from "@/components/nav/bottom-nav";
+import { NotificationBell } from "@/components/notify/notification-bell";
 import { SahuOrb } from "@/components/orb/sahu-orb";
 import { InstallButton } from "@/components/pwa/install-button";
 import { useI18n } from "@/components/i18n/i18n-provider";
@@ -63,6 +64,7 @@ export function HomeDashboard({
             <Command className="size-4" aria-hidden /> {t("home.search")}
             <kbd className="rounded bg-white/10 px-1.5 font-mono text-[11px]">Ctrl K</kbd>
           </button>
+          <NotificationBell />
           <Link
             href="/settings"
             aria-label={t("home.profile")}
@@ -88,7 +90,7 @@ export function HomeDashboard({
           <h2 id="quick-title" className="sr-only">
             Quick actions
           </h2>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <QuickAction icon={Mic} label={t("home.qa.voice")} soon={t("home.qa.voiceSoon")} />
             <QuickAction icon={ImageIcon} label={t("home.qa.photo")} soon={t("home.qa.photoSoon")} />
             <QuickAction
@@ -101,6 +103,12 @@ export function HomeDashboard({
               }}
             />
             <QuickAction icon={FileText} label={t("home.qa.pdf")} onClick={() => router.push("/documents")} />
+            <QuickAction
+              icon={BookOpenText}
+              label={t("home.qa.research")}
+              soon={features.search ? undefined : t("home.qa.webOff")}
+              onClick={() => router.push("/research")}
+            />
           </div>
         </section>
 

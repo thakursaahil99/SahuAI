@@ -26,6 +26,11 @@ const envSchema = z.object({
   // Build prompt says 90 s; one thinking model call alone takes 30–150 s on a 4 GB GPU, so 180 s.
   AGENT_BUDGET_SECONDS: z.coerce.number().int().min(10).max(900).default(180),
   AGENT_TOOL_CALLS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(150),
+  /** 📚 Deep Research (Phase 13): sub-questions per report, reports per user per day. */
+  RESEARCH_MAX_QUESTIONS: z.coerce.number().int().min(1).max(8).default(5),
+  RESEARCH_PER_DAY: z.coerce.number().int().min(1).max(200).default(10),
+  /** Web Push contact (VAPID "subject"): a mailto: or https: URL push services can reach you at. */
+  PUSH_SUBJECT: z.string().regex(/^(mailto:|https:\/\/)/).default("mailto:admin@sahu-ai.invalid"),
   /** 🐍 run_python (Pyodide sandbox): on/off, run time per call, memory before it's killed. */
   AGENT_PYTHON: z.enum(["on", "off"]).default("on"),
   PYTHON_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(10),

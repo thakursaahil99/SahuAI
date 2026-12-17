@@ -38,6 +38,7 @@ licenses are not code licenses.
 | @types/jsdom | MIT | Dev only |
 | undici | MIT | fetch with longer timeouts for Ollama (slow CPUs read long prompts for >5 min) |
 | Pyodide | MPL-2.0 (used unmodified) | 🐍 run_python sandbox (Phase 12): CPython compiled to WebAssembly. Packages it downloads on first use: numpy, pandas, contourpy, kiwisolver, pillow, python-dateutil (BSD/HPND/Apache-2.0 style), matplotlib (PSF-style), pytz, six, cycler, pyparsing, packaging, fonttools (MIT/BSD) — all allow commercial use |
+| web-push | MPL-2.0 (used unmodified) | Web Push notifications (Phase 13): VAPID signing + payload encryption. Its deps (asn1.js, http_ece, https-proxy-agent, jws, minimist) are MIT/BSD |
 | @electric-sql/pglite | Apache-2.0 (+ PostgreSQL License) | Embedded database (`DATABASE_URL=pglite:…`, no Docker) + in-process Postgres for DB tests |
 | @electric-sql/pglite-pgvector | Apache-2.0 (+ pgvector: PostgreSQL License) | pgvector inside the embedded database + the RAG tests |
 | typescript | Apache-2.0 | Dev only |

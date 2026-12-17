@@ -668,6 +668,39 @@ Measured on this PC (GTX 1050 Ti, qwen3:4b): "1234 × 5678 + 99" → 🧮 → co
 Tests: `pnpm --filter @sahu/web test lib/agent` (calculator, every tool, the loop's limits/cap/errors, source numbering,
 the chat stream, and real sandbox runs: timeout, memory limit, cancel, blocked escapes).
 
+### 5.11 📚 Deep Research + notifications (Phase 13)
+
+Open **Deep Research** (sidebar, or the quick action on Home), type a big question and press **Start research**.
+It runs as a **background job**: you can close the tab or the app — when it's done you get a 🔔 notification (in the app,
+and as a phone/desktop push if you pressed **Notify me on this device**).
+
+What it does (`lib/research/deep.ts`):
+
+1. **Plan** — the model splits the question into 3–`RESEARCH_MAX_QUESTIONS` (default 5) web-searchable sub-questions.
+2. **Search + read** — for each one, the normal web pipeline (§5.2) with a wider net: 8 results, 4 pages read, 5 best passages.
+   Sources are numbered once for the whole report (the same URL keeps its number).
+3. **Write** — one cited section per sub-question, from *only* its own sources (fits the 4k context window; page text
+   is fenced and treated as untrusted). Citations to numbers that don't exist are removed.
+4. **Summarize** — key findings (repeated facts merged), a **"Where sources disagree:"** line, and a short conclusion.
+
+The report page shows live progress (plan, which sub-question, sources read), then the report with clickable `[n]`
+citations. **Download .md** gives the Markdown file; **Print / Save as PDF** uses the browser's print dialog — that keeps
+Hindi (Devanagari) text shaped correctly, which server-side PDF libraries without a shaping engine get wrong.
+
+Limits: **`RESEARCH_PER_DAY`** reports per user per 24 h (default 10, admins unlimited), at most 3 waiting/running per user,
+and one job runs at a time on the server (they share the GPU). A report takes ~5–15 min on a 4 GB GPU.
+
+**Jobs** (`lib/jobs/runner.ts`): the `jobs` table *is* the queue — no Redis, no extra service. A restart re-queues
+interrupted jobs. Cancel = **Stop & delete** on the report page.
+
+**Notifications** (`lib/notify`): every notification is saved for the 🔔 list (Home and research pages). **Web Push**
+uses the standard Push API with our own VAPID keys (made on first use and kept in the database) and the `web-push`
+package — no Firebase or other account. Pushes go through the browser maker's push service, encrypted end to end.
+Needs https (the Cloudflare link is fine) or localhost; `PUSH_SUBJECT` is the contact the push services see
+(`mailto:` or `https:`). iPhone: push works only after "Add to Home Screen".
+
+Tests: `pnpm --filter @sahu/web test lib/research lib/jobs lib/notify`.
+
 ---
 
 ## 6. GPU (optional)
@@ -791,5 +824,6 @@ LICENSES.md            the license of every dependency
 | 10 | Deployment (PC / Oracle Free / HF Space) | 🟡 PC + free Cloudflare quick tunnel live-checked 2026-12-12 (`share-sahu.cmd`): public https signup, login, chat (107 s answer streamed fine), Secure cookies. Oracle Free VM / HF Space still to do |
 | 11 | Model registry, router, capability flags | ✅ registry + fast/main router + /admin model switch + feature flags (§5.9), 2026-12-17 |
 | 12 | Agent mode + tools + Python sandbox | ✅ agent loop + 9 tools + step list + tool log/daily cap; 🐍 Pyodide sandbox in a locked-down process (live-checked 2026-12-17: calculator, search → read → cited answer, CSV → average + chart) |
-| 13–18 | Research, vision, MCP, DPO… | |
+| 13 | Deep Research, background jobs, notifications | ✅ planner → per-question search + cited sections → summary with disagreements; Postgres job queue; 🔔 in-app + Web Push; .md download + print-to-PDF |
+| 14, 16–18 | Vision, memory/canvas/agents, MCP, DPO… | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

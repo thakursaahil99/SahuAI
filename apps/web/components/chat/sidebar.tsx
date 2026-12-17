@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { BookOpenText, Check, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { openCommandPalette } from "@/components/command/command-palette";
 import { SESSION_HINT_KEY } from "@/lib/time";
 import Link from "next/link";
@@ -74,6 +74,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm text-muted ring-1 ring-white/5 hover:text-ink hover:ring-white/15"
         >
           <FileText className="size-4" aria-hidden /> Documents
+        </Link>
+        <Link
+          href="/research"
+          className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm text-muted ring-1 ring-white/5 hover:text-ink hover:ring-white/15"
+        >
+          <BookOpenText className="size-4" aria-hidden /> Deep Research
         </Link>
         {user.role === "admin" && (
           <Link

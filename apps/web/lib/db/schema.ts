@@ -279,9 +279,73 @@ export const toolCalls = pgTable(
   (t) => [index("tool_calls_user_created_idx").on(t.userId, t.createdAt)],
 );
 
+/**
+ * Background jobs (Phase 13+): Deep Research reports, scheduled tasks. One in-process worker
+ * runs them in order (lib/jobs); queued/running jobs are picked up again after a restart.
+ */
+export const jobStatus = pgEnum("job_status", ["queued", "running", "done", "failed", "cancelled"]);
+export const jobs = pgTable(
+  "jobs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** "research" | "scheduled" … */
+    kind: text("kind").notNull(),
+    status: jobStatus("status").notNull().default("queued"),
+    title: text("title").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    /** Live progress for the UI (step, counts, log lines). */
+    progress: jsonb("progress").$type<Record<string, unknown>>(),
+    result: jsonb("result").$type<Record<string, unknown>>(),
+    error: text("error"),
+    createdAt: createdAt(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [index("jobs_user_created_idx").on(t.userId, t.createdAt.desc()), index("jobs_status_idx").on(t.status)],
+);
+
+/** In-app notifications (bell); also sent as Web Push when the user turned that on. */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    /** Where clicking it goes (same-origin path). */
+    url: text("url"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_created_idx").on(t.userId, t.createdAt.desc())],
+);
+
+/** Web Push subscriptions (one per browser/device). Keys are the browser's, not secrets of ours. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
 export type UserMemory = typeof userMemories.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type DbMessage = typeof messages.$inferSelect;
 export type DbDocument = typeof documents.$inferSelect;
 export type KnowledgeBase = typeof knowledgeBases.$inferSelect;
+export type Job = typeof jobs.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;

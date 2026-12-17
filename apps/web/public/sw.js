@@ -9,7 +9,7 @@
  *
  * Bump VERSION when this file or offline.html changes.
  */
-const VERSION = "sahu-shell-v1";
+const VERSION = "sahu-shell-v2";
 const PRECACHE = ["/offline.html", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {
@@ -69,4 +69,38 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+/*
+ * Web Push (Phase 13): "📚 Research ready" and other notifications. The payload is only
+ * { title, body, url }; clicking opens (or focuses) that page of the app.
+ */
+self.addEventListener("push", (event) => {
+  let data = { title: "Sahu AI", body: "", url: "/" };
+  try {
+    data = { ...data, ...(event.data ? event.data.json() : {}) };
+  } catch {
+    /* not JSON: show the defaults */
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      data: { url: typeof data.url === "string" && data.url.startsWith("/") ? data.url : "/" },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if (w.url === url && "focus" in w) return w.focus();
+      }
+      return self.clients.openWindow(url);
+    }),
+  );
 });
