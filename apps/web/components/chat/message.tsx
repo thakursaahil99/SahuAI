@@ -1,6 +1,7 @@
 "use client";
 
 import { Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
+import { MessagePhotos } from "./photos";
 import { useState } from "react";
 import { MAX_MESSAGE_CHARS, type Feedback } from "@sahu/shared";
 import { SahuOrb, type OrbState } from "@/components/orb/sahu-orb";
@@ -77,6 +78,7 @@ function UserMessage({ message, canEdit, busy, onEdit }: Props) {
 
   return (
     <div className="group ml-auto flex max-w-[85%] flex-col items-end gap-1">
+      {message.images && <MessagePhotos urls={message.images} />}
       <div className="rounded-3xl rounded-br-lg bg-primary/20 px-4 py-2.5 break-words whitespace-pre-wrap ring-1 ring-primary/30">
         {message.content}
       </div>

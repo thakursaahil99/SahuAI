@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
+import { imageServiceHealthy } from "@/lib/imagegen";
 import { describeModel, type Capability } from "./registry";
 
 /**
@@ -36,6 +37,8 @@ export interface ServerCapabilities {
     voiceTyping: FeatureFlag;
     readAloud: FeatureFlag;
   };
+  /** 🎨 infra/image-gen health (null = IMAGE_GEN_URL not set). */
+  imageService?: { ok: boolean; model?: string } | null;
   checkedAt: string;
 }
 
@@ -75,12 +78,14 @@ export interface CapabilityConfig {
   mainModel: string;
   whisperUrl?: string;
   piperUrl?: string;
+  /** 🎨 infra/image-gen service (Phase 14). */
+  imageGenUrl?: string;
 }
 
 /** Pure: turns detected hardware + models into feature flags (tested without a GPU). */
 export function computeFeatures(
   cfg: CapabilityConfig,
-  hw: { gpu: GpuInfo | null; installedModels: string[] | null },
+  hw: { gpu: GpuInfo | null; installedModels: string[] | null; imageService?: { ok: boolean; model?: string } | null },
 ): ServerCapabilities["features"] {
   const has = (tag: string, cap: Capability) => describeModel(tag).capabilities.includes(cap);
   const visionModel = hw.installedModels?.find((t) => has(t, "vision"));
@@ -95,10 +100,14 @@ export function computeFeatures(
     vision: visionModel
       ? { available: true, detail: `Uses ${visionModel}` }
       : { available: false, detail: "No vision model installed (e.g. `ollama pull qwen3-vl:2b`)" },
-    imageGeneration:
-      vram >= 8
-        ? { available: false, detail: "GPU is big enough, but no image service is set up yet" }
-        : { available: false, detail: hw.gpu ? `Needs a GPU with 8 GB+ (this one has ${vram} GB)` : "Needs a GPU" },
+    // The image model runs in its own service (maybe on another, bigger-GPU machine): it counts only when it answers.
+    imageGeneration: hw.imageService?.ok
+      ? { available: true, detail: `Uses ${hw.imageService.model ?? "the image service"}` }
+      : cfg.imageGenUrl
+        ? { available: false, detail: "IMAGE_GEN_URL is set, but the image service isn't answering (or has no GPU)" }
+        : vram >= 8
+          ? { available: false, detail: "GPU is big enough: start infra/image-gen and set IMAGE_GEN_URL" }
+          : { available: false, detail: hw.gpu ? `Needs a GPU with 8 GB+ (this one has ${vram} GB)` : "Needs a GPU" },
     voiceTyping: cfg.whisperUrl
       ? { available: true, detail: "whisper.cpp" }
       : { available: false, detail: "WHISPER_URL is not set" },
@@ -119,13 +128,18 @@ export function getServerCapabilities(
   const hit = g.__sahuCaps;
   if (hit && hit.key === key && Date.now() - hit.at < CACHE_MS) return hit.value;
   const value = (async (): Promise<ServerCapabilities> => {
-    const [gpu, installedModels] = await Promise.all([detectGpu(), listInstalled(cfg.ollamaUrl, f)]);
+    const [gpu, installedModels, imageService] = await Promise.all([
+      detectGpu(),
+      listInstalled(cfg.ollamaUrl, f),
+      cfg.imageGenUrl ? imageServiceHealthy(cfg.imageGenUrl, f) : Promise.resolve(null),
+    ]);
     return {
       gpu,
       ramGb: Math.round((os.totalmem() / 1024 ** 3) * 10) / 10,
       cpuCores: os.cpus().length,
       installedModels,
-      features: computeFeatures(cfg, { gpu, installedModels }),
+      features: computeFeatures(cfg, { gpu, installedModels, imageService }),
+      imageService,
       checkedAt: new Date().toISOString(),
     };
   })();

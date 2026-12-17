@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, Check, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { BookOpenText, Check, Palette, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { openCommandPalette } from "@/components/command/command-palette";
 import { SESSION_HINT_KEY } from "@/lib/time";
 import Link from "next/link";
@@ -12,7 +12,7 @@ import { useShell } from "./chat-shell";
 
 /** Conversation sidebar: new chat, search, list with rename/delete, account + logout. */
 export function Sidebar({ onClose }: { onClose?: () => void }) {
-  const { user, conversations } = useShell();
+  const { user, conversations, features } = useShell();
   const pathname = usePathname();
   const activeId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
 
@@ -81,6 +81,14 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         >
           <BookOpenText className="size-4" aria-hidden /> Deep Research
         </Link>
+        {features.imageGen && (
+          <Link
+            href="/images"
+            className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm text-muted ring-1 ring-white/5 hover:text-ink hover:ring-white/15"
+          >
+            <Palette className="size-4" aria-hidden /> Images
+          </Link>
+        )}
         {user.role === "admin" && (
           <Link
             href="/admin"

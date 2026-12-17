@@ -5,6 +5,7 @@ import { getCurrentUser, isAuthConfigured } from "@/lib/auth/session";
 import type { User } from "@/lib/db/schema";
 import { listConversations } from "@/lib/conversations/repo";
 import { getDb } from "@/lib/db/client";
+import { getModelSetup } from "@/lib/llm";
 import { isSearchConfigured } from "@/lib/search";
 
 export const dynamic = "force-dynamic";
@@ -14,8 +15,14 @@ export default async function HomePage() {
   const user = await currentUserOrNull();
   if (!user) return <Landing />;
 
-  const recent = await listConversations(getDb(), user.id, { limit: 5 }).catch(() => []);
-  return <HomeDashboard user={toPublicUser(user)} recent={recent} features={{ search: isSearchConfigured() }} />;
+  const db = getDb();
+  const [recent, vision] = await Promise.all([
+    listConversations(db, user.id, { limit: 5 }).catch(() => []),
+    getModelSetup(db)
+      .then((s) => s.capabilities.features.vision.available)
+      .catch(() => false),
+  ]);
+  return <HomeDashboard user={toPublicUser(user)} recent={recent} features={{ search: isSearchConfigured(), vision }} />;
 }
 
 /** Auth not set up, DB down, or not logged in → visitors see the landing page instead of an error. */

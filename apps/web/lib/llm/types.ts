@@ -11,6 +11,8 @@ export interface LLMMessage {
   toolCalls?: LLMToolCall[];
   /** For role "tool": which tool this result is from. */
   toolName?: string;
+  /** 📷 Photos for a vision model (raw base64, no data: prefix). */
+  images?: string[];
 }
 
 /** A tool the model may call (JSON Schema parameters, Ollama/OpenAI style). */

@@ -37,6 +37,8 @@ export interface UIMessage {
   docSources?: DocSource[];
   /** 🤖 Agent mode: what Sahu did (Phase 12). */
   agentSteps?: AgentStep[];
+  /** 📷 Photos sent with a user message (Phase 14). */
+  images?: string[];
   error?: string;
   stats?: { tokensOut: number; latencyMs: number };
   feedback?: Feedback | null;
@@ -60,6 +62,8 @@ export interface RunOptions {
   knowledgeBaseIds?: string[];
   /** 🤖 Agent mode (Phase 12): tools over several steps. */
   agent?: boolean;
+  /** 📷 Photos for this turn (Phase 14), shrunk data URLs. */
+  images?: string[];
 }
 
 /** crypto.randomUUID only exists on https/localhost; plain-http LAN testing needs a fallback. */
@@ -80,6 +84,7 @@ export function fromStored(m: StoredMessage): UIMessage {
     sources: m.sources,
     docSources: m.docSources,
     agentSteps: m.agentSteps,
+    images: m.images?.length ? m.images : undefined,
     stats: m.tokensOut && m.latencyMs ? { tokensOut: m.tokensOut, latencyMs: m.latencyMs } : undefined,
   };
 }
@@ -191,6 +196,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           documentIds: opts.documentIds ?? [],
           knowledgeBaseIds: opts.knowledgeBaseIds ?? [],
           agent: opts.agent ?? false,
+          images: opts.images ?? [],
         };
         const res = await apiFetch("/api/chat", {
           method: "POST",
@@ -296,7 +302,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
       const trimmed = text.trim();
       if (!trimmed || abortRef.current) return;
       const userId = uid();
-      setMessages((ms) => [...ms, { id: userId, role: "user", content: trimmed, state: "done" }]);
+      setMessages((ms) => [...ms, { id: userId, role: "user", content: trimmed, state: "done", images: opts.images?.length ? opts.images : undefined }]);
       void run(userId, trimmed, "send", opts);
     },
     [run, setMessages],
@@ -314,7 +320,8 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
       setMessages([...ms.slice(0, idx), { ...prev, content }]);
       // Never saved (e.g. the daily limit blocked it)? Then it's a fresh send, not a rewind.
       const action: ChatAction = prev.serverId && conversationIdRef.current ? (newText ? "edit" : "regenerate") : "send";
-      void run(prev.id, content, action, opts);
+      // A rewind reuses the photos saved with the message; a fresh send must carry them again.
+      void run(prev.id, content, action, action === "send" ? { ...opts, images: prev.images } : opts);
     },
     [run, setMessages],
   );

@@ -181,6 +181,7 @@ export function toOllamaMessages(messages: LLMChatParams["messages"]): Record<st
       tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })),
     }),
     ...(m.role === "tool" && m.toolName && { tool_name: m.toolName }),
+    ...(m.images?.length && { images: m.images }),
   }));
 }
 

@@ -110,6 +110,8 @@ export const messages = pgTable(
     docSources: jsonb("doc_sources").$type<DocSource[]>(),
     /** Agent mode: the tool steps behind this answer (Phase 12). */
     agentSteps: jsonb("agent_steps").$type<AgentStep[]>(),
+    /** 📷 Photos sent with a user message (Phase 14): shrunk data URLs, at most 3. */
+    images: jsonb("images").$type<string[]>(),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     latencyMs: integer("latency_ms"),

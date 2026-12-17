@@ -1,0 +1,10 @@
+# Sahu AI image service (optional, GPU only). Install torch for your CUDA version first:
+#   https://pytorch.org/get-started/locally/
+torch>=2.4
+diffusers>=0.32
+transformers>=4.46
+accelerate>=1.1
+sentencepiece>=0.2
+protobuf>=5
+fastapi>=0.115
+uvicorn>=0.32

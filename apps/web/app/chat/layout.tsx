@@ -20,14 +20,17 @@ export default async function ChatLayout({ children }: { children: React.ReactNo
   if (!user) return children;
 
   const db = getDb();
-  const [conversations, agent] = await Promise.all([
+  const [conversations, features] = await Promise.all([
     listConversations(db, user.id),
     getModelSetup(db)
-      .then((s) => s.capabilities.features.tools.available)
-      .catch(() => false),
+      .then((s) => s.capabilities.features)
+      .catch(() => null),
   ]);
+  const agent = features?.tools.available ?? false;
+  const vision = features?.vision.available ?? false;
+  const imageGen = features?.imageGeneration.available ?? false;
   return (
-    <ChatShell user={toPublicUser(user)} features={{ search: isSearchConfigured(), voice: voiceFeatures(), agent }} initialConversations={conversations}>
+    <ChatShell user={toPublicUser(user)} features={{ search: isSearchConfigured(), voice: voiceFeatures(), agent, vision, imageGen }} initialConversations={conversations}>
       {children}
     </ChatShell>
   );

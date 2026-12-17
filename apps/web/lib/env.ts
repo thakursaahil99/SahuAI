@@ -21,6 +21,12 @@ const envSchema = z.object({
    * (OLLAMA_CHAT_MODEL_LITE is different: the main model of the Docker cpu-lite profile.)
    */
   OLLAMA_FAST_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  /** 📷 Vision model for photo questions (Phase 14). Empty = the first installed model that can see. */
+  OLLAMA_VISION_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  /** 🎨 Image service (infra/image-gen, GPU machine). Empty = image generation hidden. */
+  IMAGE_GEN_URL: z.preprocess(emptyAsUndefined, z.url().optional()),
+  IMAGE_GEN_TOKEN: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  IMAGES_PER_DAY: z.coerce.number().int().min(1).max(500).default(20),
   /** 🤖 Agent mode (Phase 12): max tool steps per answer, total tool budget, tool calls per user per day (admins: no cap). */
   AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
   // Build prompt says 90 s; one thinking model call alone takes 30–150 s on a 4 GB GPU, so 180 s.

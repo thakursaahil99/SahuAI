@@ -1,5 +1,6 @@
 import { CREATOR_NAME } from "@sahu/shared";
 import { GENUI_PROMPT } from "@/lib/genui/schema";
+import { VISION_PROMPT } from "@/lib/vision/images";
 
 /**
  * Sahu AI's system prompt (build prompt §5).
@@ -32,6 +33,8 @@ export interface SystemPromptInput {
   voice?: boolean;
   /** Passages from the user's own documents (Phase 4 RAG): a formatted <source kind="document"> block. */
   documents?: string;
+  /** 📷 The user attached photos (Phase 14): read them carefully, OCR, add up bills. */
+  vision?: boolean;
 }
 
 /** Agent mode: when to use which tool, and how to answer afterwards. */
@@ -95,6 +98,7 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
     );
   }
 
+  if (input.vision) lines.push("", VISION_PROMPT);
   if (input.voice) lines.push("", VOICE_PROMPT);
   else if (input.genUI) lines.push("", GENUI_PROMPT);
 

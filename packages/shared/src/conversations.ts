@@ -28,6 +28,8 @@ export interface StoredMessage {
   docSources: DocSource[];
   /** Agent mode: what Sahu did for this answer (Phase 12). Empty for normal answers. */
   agentSteps: AgentStep[];
+  /** 📷 Photos sent with a user message (Phase 14), as data URLs. */
+  images: string[];
 }
 
 export const renameConversationSchema = z.object({

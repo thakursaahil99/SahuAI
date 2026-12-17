@@ -34,7 +34,7 @@ export function HomeDashboard({
 }: {
   user: PublicUser;
   recent: ConversationListItem[];
-  features: { search: boolean };
+  features: { search: boolean; vision?: boolean };
 }) {
   const router = useRouter();
   const { t } = useI18n();
@@ -92,7 +92,12 @@ export function HomeDashboard({
           </h2>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <QuickAction icon={Mic} label={t("home.qa.voice")} soon={t("home.qa.voiceSoon")} />
-            <QuickAction icon={ImageIcon} label={t("home.qa.photo")} soon={t("home.qa.photoSoon")} />
+            <QuickAction
+              icon={ImageIcon}
+              label={t("home.qa.photo")}
+              soon={features.vision ? undefined : t("home.qa.photoSoon")}
+              onClick={() => router.push("/chat")}
+            />
             <QuickAction
               icon={Globe}
               label={t("home.qa.web")}

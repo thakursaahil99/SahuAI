@@ -701,6 +701,35 @@ Needs https (the Cloudflare link is fine) or localhost; `PUSH_SUBJECT` is the co
 
 Tests: `pnpm --filter @sahu/web test lib/research lib/jobs lib/notify`.
 
+### 5.12 📷 Photos (vision) + 🎨 images (Phase 14)
+
+**Ask about a photo:** press 📷 next to the message box (or paste / drop a photo), type the question and send — a bill
+("total kitna hai?"), notes, a screenshot, an error message, a plant. Up to 3 photos per message. The browser shrinks
+each photo to 1280 px JPEG before upload (a 6 MB phone photo becomes ~200 KB; EXIF data such as GPS location is dropped),
+the server checks it really is a JPEG/PNG/WebP, and it is saved with the message so the chat shows it again and
+regenerate works.
+
+The 📷 button only appears when a **vision model** is installed (capability flags, §5.9). This server doesn't have one
+yet — install it with:
+
+```bash
+ollama pull qwen3-vl:2b    # ~2 GB, Apache-2.0; fits a 4 GB GPU. qwen3-vl:4b reads small text better (needs more memory)
+```
+
+Nothing else to set up: the app finds it within a minute (or set **`OLLAMA_VISION_MODEL`** to choose one). Photo turns go to
+the vision model as a normal answer (no agent tools; web search only if you set 🌐 *On*), with extra instructions: read
+Hindi + English text exactly, and for bills list the items and add them up step by step, flagging a printed total that
+doesn't match. Only the newest message's photos are sent to the model (photos cost ~900 context tokens each).
+
+**🎨 Image generation (GPU only):** hidden unless an image service answers. `infra/image-gen/server.py` is a small
+FastAPI service around **FLUX.1 [schnell]** (Apache-2.0 — commercial use allowed; don't swap in non-commercial models like
+SD-Turbo or FLUX.1 [dev]). Run it on a machine with an 8 GB+ NVIDIA GPU (see the file's header), then set
+**`IMAGE_GEN_URL`** (and **`IMAGE_GEN_TOKEN`**, a shared secret). An **Images** link then appears in the sidebar
+(`/images`: prompt → picture → download PNG). Limit: **`IMAGES_PER_DAY`** per user (default 20, admins unlimited).
+On this PC (GTX 1050 Ti, 4 GB) it stays hidden, and `/images` returns 404.
+
+Tests: `pnpm --filter @sahu/web test lib/vision`.
+
 ---
 
 ## 6. GPU (optional)
@@ -825,5 +854,6 @@ LICENSES.md            the license of every dependency
 | 11 | Model registry, router, capability flags | ✅ registry + fast/main router + /admin model switch + feature flags (§5.9), 2026-12-17 |
 | 12 | Agent mode + tools + Python sandbox | ✅ agent loop + 9 tools + step list + tool log/daily cap; 🐍 Pyodide sandbox in a locked-down process (live-checked 2026-12-17: calculator, search → read → cited answer, CSV → average + chart) |
 | 13 | Deep Research, background jobs, notifications | ✅ planner → per-question search + cited sections → summary with disagreements; Postgres job queue; 🔔 in-app + Web Push; .md download + print-to-PDF |
-| 14, 16–18 | Vision, memory/canvas/agents, MCP, DPO… | |
+| 14 | Vision + (GPU-only) image generation | 🧪 📷 photo upload → vision model (shrink, type check, saved with the message, bill/OCR prompt), 🎨 image service + /images hidden without GPU ✅ (tests) · live photo test needs `ollama pull qwen3-vl:2b` |
+| 16–18 | Memory/canvas/agents, MCP, DPO… | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

@@ -1,6 +1,7 @@
 import "server-only";
-import { and, count, eq, gte } from "drizzle-orm";
+import { and, count, eq, gte, ne } from "drizzle-orm";
 import { toolCalls, type User } from "@/lib/db/schema";
+import { IMAGE_GEN_TOOL } from "@/lib/imagegen";
 import type { Db } from "@/lib/db/types";
 import { getEnv } from "@/lib/env";
 import { addMemory, listMemories } from "@/lib/memory/repo";
@@ -86,7 +87,7 @@ export async function buildAgentDeps(
       const [row] = await db
         .select({ n: count() })
         .from(toolCalls)
-        .where(and(eq(toolCalls.userId, user.id), gte(toolCalls.createdAt, since)));
+        .where(and(eq(toolCalls.userId, user.id), gte(toolCalls.createdAt, since), ne(toolCalls.tool, IMAGE_GEN_TOOL)));
       return (row?.n ?? 0) < cap;
     },
     onToolCall: (tool, ok, durationMs) => {

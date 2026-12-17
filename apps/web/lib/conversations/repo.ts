@@ -111,6 +111,7 @@ export function toStoredMessage(m: DbMessage): StoredMessage {
     sources: m.sources ?? [],
     docSources: m.docSources ?? [],
     agentSteps: m.agentSteps ?? [],
+    images: m.images ?? [],
   };
 }
 
@@ -163,6 +164,7 @@ export async function insertMessage(
     sources?: MessageSource[] | null;
     docSources?: DocSource[] | null;
     agentSteps?: AgentStep[] | null;
+    images?: string[] | null;
   },
 ): Promise<DbMessage> {
   const [row] = await db.insert(messages).values(withoutNul(input)).returning();

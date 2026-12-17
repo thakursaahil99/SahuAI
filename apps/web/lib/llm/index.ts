@@ -50,6 +50,7 @@ export async function getModelSetup(db: Db): Promise<{ choice: ModelChoice; capa
     mainModel: env.OLLAMA_CHAT_MODEL,
     whisperUrl: env.WHISPER_URL || undefined,
     piperUrl: env.PIPER_URL || undefined,
+    imageGenUrl: env.IMAGE_GEN_URL,
   };
   const [caps, overrides] = await Promise.all([
     getServerCapabilities(cfg),

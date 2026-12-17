@@ -31,6 +31,7 @@ import { effectiveContext } from "@/lib/llm/registry";
 import { routeModel } from "@/lib/llm/router";
 import { getEmbedder } from "@/lib/search";
 import { buildAgentDeps } from "@/lib/agent/server";
+import { parseImageDataUrl, pickVisionModel } from "@/lib/vision/images";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,6 +53,10 @@ export async function POST(req: NextRequest) {
   const body = await parseBody(req, chatRequestSchema);
   if (!body.ok) return body.response;
   const input = body.data;
+
+  // 📷 photos (Phase 14): allowed types, real image bytes, size limit, checked before anything else.
+  const parsedImages = input.images.map(parseImageDataUrl);
+  if (parsedImages.some((p) => !p)) return jsonError(400, "One of the photos couldn't be read. Use a JPG, PNG or WebP photo.");
 
   const env = getEnv();
   const releaseUserSlot = getUserConcurrency(env.CHAT_MAX_CONCURRENT_PER_USER).tryAcquire(user.id);
@@ -81,17 +86,32 @@ export async function POST(req: NextRequest) {
     // ── which models (Phase 11): .env or /admin choice, installed only ──
     const { choice, capabilities } = await getModelSetup(db);
 
+    // A photo needs a vision model (checked before the message is saved, so nothing half-done is stored).
+    const visionModel = pickVisionModel(capabilities.installedModels, env.OLLAMA_VISION_MODEL);
+    if (input.images.length && !visionModel) {
+      return jsonError(400, "Photo questions need a vision model on this server. Ask the admin to run: ollama pull qwen3-vl:2b");
+    }
+
     const isNew = !conversation;
     conversation ??= await createConversation(db, user.id, { title: fallbackTitle(input.message), model: choice.main });
 
     // ── save / rewind the user message ──
     let userMessage;
     if (input.action === "send") {
-      userMessage = await insertMessage(db, { conversationId: conversation.id, role: "user", content: input.message });
+      userMessage = await insertMessage(db, {
+        conversationId: conversation.id,
+        role: "user",
+        content: input.message,
+        images: input.images.length ? input.images : null,
+      });
     } else {
       userMessage = await rewindToLastUserMessage(db, conversation.id, input.action === "edit" ? input.message : undefined);
       if (!userMessage) return jsonError(400, "There's no message in this chat to send again.");
     }
+
+    // Photos of this turn (regenerate/edit reuse the ones saved with the message), raw base64 for Ollama.
+    const turnImages = (userMessage.images ?? []).map((u) => parseImageDataUrl(u)?.base64).filter((b): b is string => Boolean(b));
+    const seeing = turnImages.length > 0 && visionModel !== null;
 
     // ── history = everything before this user message ──
     const all = await listMessages(db, user.id, conversation.id);
@@ -122,7 +142,8 @@ export async function POST(req: NextRequest) {
     registerGeneration(assistantMessageId, user.id, abort);
 
     // 🤖 Agent mode only when the model can call tools (else the turn runs as normal chat).
-    const useAgent = input.agent && capabilities.features.tools.available;
+    // Photo turns go to the vision model as a normal answer (no tools).
+    const useAgent = input.agent && capabilities.features.tools.available && !seeing;
 
     // Easy messages may go to the fast model; documents, forced search, code and Deep think stay on the main one.
     const installed = capabilities.installedModels;
@@ -142,7 +163,8 @@ export async function POST(req: NextRequest) {
 
     const provider = getLLMProvider();
     const queue = getGenerationQueue();
-    const webDeps = input.search === "off" ? null : getWebSearchDeps();
+    // Photo turns only search when the user forced it (a photo question is about the photo).
+    const webDeps = input.search === "off" || (seeing && input.search !== "on") ? null : getWebSearchDeps();
 
     const stream = createChatStream(
       {
@@ -156,17 +178,18 @@ export async function POST(req: NextRequest) {
         agent: useAgent,
         userName: user.name,
         wantTitle: isNew,
-        search: input.search,
+        search: seeing && input.search !== "on" ? "off" : input.search,
         memories,
         documentIds: turnDocs.ready.map((d) => d.id),
+        images: seeing ? turnImages : undefined,
       },
       {
         provider,
         queue,
-        model: routed.model,
+        model: seeing ? visionModel : routed.model,
         helperModel,
-        fineTuned: isFineTunedModel(routed.model),
-        numCtx: effectiveContext(routed.model, env.OLLAMA_NUM_CTX),
+        fineTuned: !seeing && isFineTunedModel(routed.model),
+        numCtx: effectiveContext(seeing ? visionModel : routed.model, env.OLLAMA_NUM_CTX),
         timeZone: env.APP_TIMEZONE,
         logError: (err) => console.error("[api/chat]", err),
         ragContextTokens: env.RAG_CONTEXT_TOKENS,

@@ -72,6 +72,8 @@ The generative-UI charts (Phase 6) are our own SVG code, so no chart library is 
 | Model | License | Notes |
 |---|---|---|
 | Qwen3 (`qwen3:4b`, `qwen3:1.7b`, `qwen3:8b`) | Apache-2.0 | Temporary base model; `sahu-1` (Phase 5) is fine-tuned from it |
+| Qwen3-VL (`qwen3-vl:2b`, `qwen3-vl:4b`) — optional | Apache-2.0 | 📷 Photo questions (Phase 14), only if the admin installs it |
+| FLUX.1 [schnell] — optional | Apache-2.0 | 🎨 Image generation (Phase 14) in `infra/image-gen`, GPU machines only. diffusers / transformers / accelerate (Apache-2.0), FastAPI (MIT), PyTorch (BSD-3) |
 | `sahu-1` (Phase 5, our fine-tune of Qwen3-4B) | Apache-2.0 (base model) | Made by Sahil Thakur with QLoRA; the Qwen3 license + notice travel with the GGUF (Modelfile `LICENSE`, HF model card) |
 | `sahu-nano` (Phase 9, trained from scratch) | Our code; **weights inherit the training-data terms** (CC BY-SA, see below) | Learning/demo model only; not used for Sahu's real answers |
 | nomic-embed-text (v1.5) | Apache-2.0 | Embeddings (768-dim): search passages (Phase 3) + document chunks (Phase 4) |

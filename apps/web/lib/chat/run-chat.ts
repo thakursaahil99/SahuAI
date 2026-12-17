@@ -60,6 +60,9 @@ export interface RunChatDeps {
   };
 }
 
+/** Rough context cost of one photo for a small Qwen-VL model (a 1280 px image ≈ 600–1300 tokens). */
+const IMAGE_TOKENS = 900;
+
 export interface ChatTurn {
   conversationId: string;
   userMessageId: string;
@@ -83,6 +86,8 @@ export interface ChatTurn {
   memories?: string[];
   /** Ready documents (already ownership-checked) this answer may read, Phase 4. */
   documentIds?: string[];
+  /** 📷 Photos with this message (raw base64) for a vision model, Phase 14. */
+  images?: string[];
 }
 
 export type ChatOutcome = "done" | "stopped" | "error";
@@ -285,11 +290,17 @@ export function createChatStream(
             memories: turn.memories,
             genUI: !turn.voice && wantsInteractiveBlock(turn.message),
             voice: turn.voice,
+            vision: Boolean(turn.images?.length),
             web,
           };
           // Room left after the answer, the bare system prompt, the message and a little history.
           const available =
-            deps.numCtx - outputReserve - estimateTokens(buildSystemPrompt(promptBase)) - estimateTokens(turn.message) - 300;
+            deps.numCtx -
+            outputReserve -
+            estimateTokens(buildSystemPrompt(promptBase)) -
+            estimateTokens(turn.message) -
+            IMAGE_TOKENS * (turn.images?.length ?? 0) -
+            300;
           let documentsBlock: string | undefined;
           if (passages.length) {
             const docBudget = Math.min(deps.ragContextTokens ?? 3000, webResult ? Math.floor(available * 0.55) : available);
@@ -321,8 +332,9 @@ export function createChatStream(
             history: turn.history,
             user: turn.message,
             numCtx: deps.numCtx,
-            reserveForOutput: outputReserve,
+            reserveForOutput: outputReserve + IMAGE_TOKENS * (turn.images?.length ?? 0),
           });
+          if (turn.images?.length) messages[messages.length - 1] = { ...messages.at(-1)!, images: turn.images };
 
           const filter = createThinkFilter();
 

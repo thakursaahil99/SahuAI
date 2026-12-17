@@ -18,6 +18,10 @@ export interface Features {
   voice?: VoiceFeatures;
   /** Phase 12: the model can call tools → show the 🤖 Agent toggle. */
   agent?: boolean;
+  /** Phase 14: a vision model is installed → 📷 photo button. */
+  vision?: boolean;
+  /** Phase 14: the GPU image service is up → 🎨 Images link. */
+  imageGen?: boolean;
 }
 
 interface ShellContext {

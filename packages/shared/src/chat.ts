@@ -36,6 +36,8 @@ export const chatRequestSchema = z.object({
   documentIds: z.array(z.uuid()).max(20).default([]),
   /** Knowledge bases to search for this message (Phase 4). */
   knowledgeBaseIds: z.array(z.uuid()).max(5).default([]),
+  /** 📷 Photos for this message (Phase 14): shrunk in the browser, data:image/jpeg|png|webp;base64 URLs. */
+  images: z.array(z.string().max(2_100_000)).max(3).default([]),
   action: chatActionSchema.default("send"),
 });
 

@@ -8,6 +8,7 @@ import type { SearchMode, StoredMessage } from "@sahu/shared";
 import { SahuOrb } from "@/components/orb/sahu-orb";
 import { firstName, greetingFor, takePendingPrompt } from "@/lib/greeting";
 import { AttachButton, AttachmentChips, KnowledgeBasePicker, useAttachments } from "./attachments";
+import { isPhoto, PhotoButton, PhotoChips, usePhotos } from "./photos";
 import { MicButton } from "./voice";
 import { useI18n } from "@/components/i18n/i18n-provider";
 import { useShell } from "./chat-shell";
@@ -35,6 +36,8 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
   const [agent, setAgent] = useState(false);
   const [search, setSearch] = useSearchMode(shell.features.search);
   const docs = useAttachments(conversationId);
+  /** 📷 photos for the next message (Phase 14), only when a vision model is installed. */
+  const photos = usePhotos();
   const { lang } = useI18n();
   /** Text from 🎤 dictation, handed to the composer. */
   const [dictated, setDictated] = useState<{ text: string; id: number } | null>(null);
@@ -176,10 +179,16 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
           onSearchChange={setSearch}
           onSend={(text) => {
             stickToBottom.current = true;
-            chat.send(text, opts);
+            chat.send(text, photos.urls.length ? { ...opts, images: photos.urls } : opts);
+            photos.clear();
           }}
           onStop={chat.stop}
-          attachments={<AttachmentChips items={docs.items} onRemove={docs.remove} />}
+          attachments={
+            <>
+              <PhotoChips items={photos.items} onRemove={photos.remove} />
+              <AttachmentChips items={docs.items} onRemove={docs.remove} />
+            </>
+          }
           tools={
             <>
               {shell.features.voice?.stt && (
@@ -189,12 +198,19 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
                   onText={(text) => setDictated((d) => ({ text, id: (d?.id ?? 0) + 1 }))}
                 />
               )}
+              {shell.features.vision && <PhotoButton onFiles={photos.add} />}
               <AttachButton onFiles={(files) => docs.add(files, chat.conversationId)} />
               <KnowledgeBasePicker selected={docs.knowledgeBaseIds} onChange={docs.setKnowledgeBaseIds} />
             </>
           }
-          blockedReason={docs.blockedReason}
-          onFiles={(files) => docs.add(files, chat.conversationId)}
+          blockedReason={docs.blockedReason ?? (photos.pending ? "Preparing the photo…" : null)}
+          onFiles={(files) => {
+            // Dropped/pasted photos go to the vision model; everything else is a document.
+            const pics = shell.features.vision ? files.filter(isPhoto) : [];
+            if (pics.length) photos.add(pics);
+            const rest = files.filter((file) => !pics.includes(file));
+            if (rest.length) docs.add(rest, chat.conversationId);
+          }}
           appendText={dictated}
         />
         <p className="mt-2 text-center text-xs text-muted">Sahu AI can make mistakes. Check important information.</p>
