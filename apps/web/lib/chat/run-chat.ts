@@ -1,4 +1,14 @@
-import { encodeSse, encodeSseComment, type ChatEvent, type ChatSource, type DocSource, type SearchMode } from "@sahu/shared";
+import {
+  encodeSse,
+  encodeSseComment,
+  type AgentStep,
+  type ChatEvent,
+  type ChatSource,
+  type DocSource,
+  type SearchMode,
+} from "@sahu/shared";
+import { runAgent } from "@/lib/agent/loop";
+import type { AgentTool, AgentToolDeps } from "@/lib/agent/tools";
 import { estimateTokens, fitToContext } from "@/lib/llm/context";
 import { QueueAbortedError, QueueFullError, type GenerationQueue, type Release } from "@/lib/llm/queue";
 import { buildSystemPrompt, formatPromptDate, type SystemPromptInput } from "@/lib/llm/system-prompt";
@@ -39,6 +49,15 @@ export interface RunChatDeps {
   retrieveDocs?: (turn: ChatTurn, signal: AbortSignal) => Promise<RetrievedPassage[]>;
   /** Max prompt tokens for document passages (env RAG_CONTEXT_TOKENS). */
   ragContextTokens?: number;
+  /** 🤖 Agent mode (Phase 12). Absent = agent mode not available (the turn runs as normal chat). */
+  agent?: {
+    tools: AgentTool[];
+    toolDeps: AgentToolDeps;
+    allowToolCall?: () => Promise<boolean>;
+    onToolCall?: (tool: string, ok: boolean, durationMs: number) => void;
+    maxSteps?: number;
+    budgetMs?: number;
+  };
 }
 
 export interface ChatTurn {
@@ -53,6 +72,8 @@ export interface ChatTurn {
   deepThink: boolean;
   /** 📞 Voice call: short spoken answers (no interactive blocks). */
   voice?: boolean;
+  /** 🤖 Agent mode: tools over several steps (needs deps.agent). */
+  agent?: boolean;
   userName?: string;
   /** First exchange of a new conversation → generate a title after the answer. */
   wantTitle: boolean;
@@ -76,6 +97,8 @@ export interface ChatResult {
   sources: ChatSource[];
   /** Document passages given to the model (empty when no documents). */
   docSources: DocSource[];
+  /** Agent mode: what Sahu did (empty for normal answers). */
+  agentSteps: AgentStep[];
 }
 
 export interface ChatHooks {
@@ -124,6 +147,7 @@ export function createChatStream(
       let finished = false;
       let sources: ChatSource[] = [];
       let docSources: DocSource[] = [];
+      let agentSteps: AgentStep[] = [];
 
       const finish = async (outcome: ChatOutcome) => {
         if (finished) return;
@@ -137,6 +161,7 @@ export function createChatStream(
             outcome,
             sources,
             docSources,
+            agentSteps,
           });
         } catch (err) {
           deps.logError?.(err);
@@ -154,117 +179,170 @@ export function createChatStream(
           },
         });
 
-        // ── documents (Phase 4): local DB + one embedding, before web search ──
-        let passages: RetrievedPassage[] = [];
-        if (turn.documentIds?.length && deps.retrieveDocs) {
-          send({ event: "status", data: { step: "documents", count: turn.documentIds.length } });
-          try {
-            passages = await deps.retrieveDocs(turn, signal);
-          } catch (err) {
-            if (signal.aborted) throw err;
-            deps.logError?.(err); // answer without documents rather than fail the whole turn
-          }
-        }
-
-        // ── web search (without holding a generation slot: page fetching is I/O, not GPU) ──
-        let web: SystemPromptInput["web"] = { kind: "off" };
-        let webResult: Extract<WebSearchResult, { status: "ok" }> | null = null;
-        if ((turn.search ?? "off") !== "off" && deps.research) {
-          let result: WebSearchResult | null = null;
-          try {
-            result = await deps.research(turn, signal, (s) =>
-              send({ event: "status", data: s.step === "reading" ? { step: "reading", count: s.count } : { step: "searching" } }),
-            );
-          } catch (err) {
-            if (signal.aborted) throw err;
-            deps.logError?.(err);
-            result = { status: "failed", query: turn.message, reason: "error" };
-          }
-          if (result?.status === "ok") {
-            sources = result.sources;
-            send({ event: "sources", data: sources });
-            webResult = result;
-          } else if (result?.status === "failed") {
-            web = { kind: "failed" };
-          }
-        }
-
-        // ── fit documents + web sources into the context window (§7: num_ctx 8192) ──
-        const mode = turn.deepThink ? MODES.deep : MODES.fast;
-        // Room kept free for the answer. A small context (OLLAMA_NUM_CTX=4096, ~2× faster on a
-        // 4 GB GPU) can't spare 2048 tokens and still fit web/document sources, so cap it there;
-        // with 8192 this stays mode.maxTokens. num_predict (the real output limit) is unchanged.
-        const outputReserve = Math.min(mode.maxTokens, Math.max(1024, Math.floor(deps.numCtx * 0.3)));
-        const promptBase: SystemPromptInput = {
-          now: now(),
-          timeZone: deps.timeZone,
-          fineTuned: deps.fineTuned,
-          userName: turn.userName,
-          memories: turn.memories,
-          genUI: !turn.voice && wantsInteractiveBlock(turn.message),
-          voice: turn.voice,
-          web,
-        };
-        // Room left after the answer, the bare system prompt, the message and a little history.
-        const available =
-          deps.numCtx - outputReserve - estimateTokens(buildSystemPrompt(promptBase)) - estimateTokens(turn.message) - 300;
-        let documentsBlock: string | undefined;
-        if (passages.length) {
-          const docBudget = Math.min(deps.ragContextTokens ?? 3000, webResult ? Math.floor(available * 0.55) : available);
-          const formatted = formatDocumentsForPrompt(passages, Math.max(docBudget, 400));
-          if (formatted) {
-            documentsBlock = formatted.block;
-            docSources = formatted.used;
-            send({ event: "documents", data: docSources });
-          }
-        }
-        if (webResult) {
-          const date = formatPromptDate(now(), deps.timeZone);
-          const webBudget = available - (documentsBlock ? estimateTokens(documentsBlock) : 0);
-          // Drop the lowest-ranked web passages until the block fits.
-          let block = formatSourcesForPrompt(webResult, date);
-          for (let k = webResult.passages.length - 1; k >= 1 && estimateTokens(block) > webBudget; k--) {
-            block = formatSourcesForPrompt({ ...webResult, passages: webResult.passages.slice(0, k) }, date);
-          }
-          web = { kind: "sources", block };
-        }
-
-        release = await deps.queue.acquire(signal, (position) =>
-          send({ event: "status", data: { step: "queued", position } }),
-        );
-        send({ event: "status", data: { step: "thinking" } });
-
-        const { messages } = fitToContext({
-          system: buildSystemPrompt({ ...promptBase, web, documents: documentsBlock }),
-          history: turn.history,
-          user: turn.message,
-          numCtx: deps.numCtx,
-          reserveForOutput: outputReserve,
-        });
-
-        const filter = createThinkFilter();
         const sendText = (t: string) => {
           if (!t) return;
           answer += t;
           send({ event: "token", data: { t } });
         };
+        const mode = turn.deepThink ? MODES.deep : MODES.fast;
+        // Room kept free for the answer. A small context (OLLAMA_NUM_CTX=4096, ~2× faster on a
+        // 4 GB GPU) can't spare 2048 tokens and still fit web/document sources, so cap it there;
+        // with 8192 this stays mode.maxTokens. num_predict (the real output limit) is unchanged.
+        const outputReserve = Math.min(mode.maxTokens, Math.max(1024, Math.floor(deps.numCtx * 0.3)));
 
-        for await (const chunk of deps.provider.chatStream({
-          model: deps.model,
-          messages,
-          think: turn.deepThink,
-          signal,
-          ...mode,
-        })) {
-          if (chunk.type === "content") sendText(filter.push(chunk.text));
-          else if (chunk.type === "done") ({ tokensIn, tokensOut } = chunk);
-          // "thinking" chunks are intentionally dropped: reasoning is never shown.
+        if (turn.agent && deps.agent) {
+          // ── 🤖 agent mode: the model picks tools step by step (Phase 12) ──
+          const agent = deps.agent;
+          const { messages } = fitToContext({
+            system: buildSystemPrompt({
+              now: now(),
+              timeZone: deps.timeZone,
+              fineTuned: deps.fineTuned,
+              userName: turn.userName,
+              memories: turn.memories,
+              voice: turn.voice,
+              agent: true,
+            }),
+            history: turn.history,
+            user: turn.message,
+            numCtx: deps.numCtx,
+            reserveForOutput: outputReserve,
+          });
+          const result = await runAgent({
+            provider: deps.provider,
+            model: deps.model,
+            messages,
+            tools: agent.tools,
+            deps: agent.toolDeps,
+            signal,
+            think: turn.deepThink,
+            sampling: mode,
+            numCtx: deps.numCtx,
+            reserveForOutput: outputReserve,
+            acquire: async () => {
+              const r = await deps.queue.acquire(signal, (position) => send({ event: "status", data: { step: "queued", position } }));
+              send({ event: "status", data: { step: "thinking" } });
+              return r;
+            },
+            onToken: sendText,
+            onStep: (step) => {
+              agentSteps = [...agentSteps.filter((s) => s.n !== step.n), step].sort((a, b) => a.n - b.n);
+              send({ event: "step", data: step });
+            },
+            allowToolCall: agent.allowToolCall,
+            onToolCall: agent.onToolCall,
+            logError: deps.logError,
+            maxSteps: agent.maxSteps,
+            budgetMs: agent.budgetMs,
+          });
+          ({ tokensIn, tokensOut } = result);
+          if (result.sources.length) {
+            sources = result.sources;
+            send({ event: "sources", data: sources });
+          }
+        } else {
+          // ── documents (Phase 4): local DB + one embedding, before web search ──
+          let passages: RetrievedPassage[] = [];
+          if (turn.documentIds?.length && deps.retrieveDocs) {
+            send({ event: "status", data: { step: "documents", count: turn.documentIds.length } });
+            try {
+              passages = await deps.retrieveDocs(turn, signal);
+            } catch (err) {
+              if (signal.aborted) throw err;
+              deps.logError?.(err); // answer without documents rather than fail the whole turn
+            }
+          }
+
+          // ── web search (without holding a generation slot: page fetching is I/O, not GPU) ──
+          let web: SystemPromptInput["web"] = { kind: "off" };
+          let webResult: Extract<WebSearchResult, { status: "ok" }> | null = null;
+          if ((turn.search ?? "off") !== "off" && deps.research) {
+            let result: WebSearchResult | null = null;
+            try {
+              result = await deps.research(turn, signal, (s) =>
+                send({ event: "status", data: s.step === "reading" ? { step: "reading", count: s.count } : { step: "searching" } }),
+              );
+            } catch (err) {
+              if (signal.aborted) throw err;
+              deps.logError?.(err);
+              result = { status: "failed", query: turn.message, reason: "error" };
+            }
+            if (result?.status === "ok") {
+              sources = result.sources;
+              send({ event: "sources", data: sources });
+              webResult = result;
+            } else if (result?.status === "failed") {
+              web = { kind: "failed" };
+            }
+          }
+
+          // ── fit documents + web sources into the context window (§7: num_ctx 8192) ──
+          const promptBase: SystemPromptInput = {
+            now: now(),
+            timeZone: deps.timeZone,
+            fineTuned: deps.fineTuned,
+            userName: turn.userName,
+            memories: turn.memories,
+            genUI: !turn.voice && wantsInteractiveBlock(turn.message),
+            voice: turn.voice,
+            web,
+          };
+          // Room left after the answer, the bare system prompt, the message and a little history.
+          const available =
+            deps.numCtx - outputReserve - estimateTokens(buildSystemPrompt(promptBase)) - estimateTokens(turn.message) - 300;
+          let documentsBlock: string | undefined;
+          if (passages.length) {
+            const docBudget = Math.min(deps.ragContextTokens ?? 3000, webResult ? Math.floor(available * 0.55) : available);
+            const formatted = formatDocumentsForPrompt(passages, Math.max(docBudget, 400));
+            if (formatted) {
+              documentsBlock = formatted.block;
+              docSources = formatted.used;
+              send({ event: "documents", data: docSources });
+            }
+          }
+          if (webResult) {
+            const date = formatPromptDate(now(), deps.timeZone);
+            const webBudget = available - (documentsBlock ? estimateTokens(documentsBlock) : 0);
+            // Drop the lowest-ranked web passages until the block fits.
+            let block = formatSourcesForPrompt(webResult, date);
+            for (let k = webResult.passages.length - 1; k >= 1 && estimateTokens(block) > webBudget; k--) {
+              block = formatSourcesForPrompt({ ...webResult, passages: webResult.passages.slice(0, k) }, date);
+            }
+            web = { kind: "sources", block };
+          }
+
+          release = await deps.queue.acquire(signal, (position) =>
+            send({ event: "status", data: { step: "queued", position } }),
+          );
+          send({ event: "status", data: { step: "thinking" } });
+
+          const { messages } = fitToContext({
+            system: buildSystemPrompt({ ...promptBase, web, documents: documentsBlock }),
+            history: turn.history,
+            user: turn.message,
+            numCtx: deps.numCtx,
+            reserveForOutput: outputReserve,
+          });
+
+          const filter = createThinkFilter();
+
+          for await (const chunk of deps.provider.chatStream({
+            model: deps.model,
+            messages,
+            think: turn.deepThink,
+            signal,
+            ...mode,
+          })) {
+            if (chunk.type === "content") sendText(filter.push(chunk.text));
+            else if (chunk.type === "done") ({ tokensIn, tokensOut } = chunk);
+            // "thinking" chunks are intentionally dropped: reasoning is never shown.
+          }
+          sendText(filter.flush());
+
+          // Free the model for the next person before the (slower) DB write + title.
+          release();
+          release = undefined;
         }
-        sendText(filter.flush());
-
-        // Free the model for the next person before the (slower) DB write + title.
-        release();
-        release = undefined;
 
         if (!answer.trim()) {
           await finish("error");

@@ -21,6 +21,11 @@ const envSchema = z.object({
    * (OLLAMA_CHAT_MODEL_LITE is different: the main model of the Docker cpu-lite profile.)
    */
   OLLAMA_FAST_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  /** 🤖 Agent mode (Phase 12): max tool steps per answer, total tool budget, tool calls per user per day (admins: no cap). */
+  AGENT_MAX_STEPS: z.coerce.number().int().min(1).max(20).default(8),
+  // Build prompt says 90 s; one thinking model call alone takes 30–150 s on a 4 GB GPU, so 180 s.
+  AGENT_BUDGET_SECONDS: z.coerce.number().int().min(10).max(900).default(180),
+  AGENT_TOOL_CALLS_PER_DAY: z.coerce.number().int().min(1).max(10_000).default(150),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("nomic-embed-text"),
   /** Keep the (small) embedding model on the CPU so a small GPU's memory goes to the chat model. */
   OLLAMA_EMBED_ON_CPU: z.preprocess(emptyAsUndefined, z.enum(["true", "false"]).default("true")).transform((v) => v === "true"),

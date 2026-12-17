@@ -5,6 +5,7 @@ import { ChatShell } from "@/components/chat/chat-shell";
 import { SetupNeeded } from "@/components/setup-needed";
 import { listConversations } from "@/lib/conversations/repo";
 import { getDb } from "@/lib/db/client";
+import { getModelSetup } from "@/lib/llm";
 import { isSearchConfigured } from "@/lib/search";
 import { voiceFeatures } from "@/lib/voice";
 
@@ -18,9 +19,15 @@ export default async function ChatLayout({ children }: { children: React.ReactNo
   // Not logged in: the page itself redirects to the refresh/login flow (it knows the exact URL).
   if (!user) return children;
 
-  const conversations = await listConversations(getDb(), user.id);
+  const db = getDb();
+  const [conversations, agent] = await Promise.all([
+    listConversations(db, user.id),
+    getModelSetup(db)
+      .then((s) => s.capabilities.features.tools.available)
+      .catch(() => false),
+  ]);
   return (
-    <ChatShell user={toPublicUser(user)} features={{ search: isSearchConfigured(), voice: voiceFeatures() }} initialConversations={conversations}>
+    <ChatShell user={toPublicUser(user)} features={{ search: isSearchConfigured(), voice: voiceFeatures(), agent }} initialConversations={conversations}>
       {children}
     </ChatShell>
   );

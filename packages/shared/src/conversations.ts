@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ChatSource, DocSource } from "./chat";
+import type { AgentStep, ChatSource, DocSource } from "./chat";
 
 /** Conversation + message shapes for the sidebar and chat history APIs. */
 
@@ -26,6 +26,8 @@ export interface StoredMessage {
   sources: ChatSource[];
   /** Document passages this answer was based on (Phase 4). */
   docSources: DocSource[];
+  /** Agent mode: what Sahu did for this answer (Phase 12). Empty for normal answers. */
+  agentSteps: AgentStep[];
 }
 
 export const renameConversationSchema = z.object({

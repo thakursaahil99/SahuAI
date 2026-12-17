@@ -26,11 +26,25 @@ export interface SystemPromptInput {
   web?: { kind: "sources"; block: string } | { kind: "failed" } | { kind: "off" };
   /** Allow ```sahu-ui interactive blocks (tables, charts, steps…), Phase 6. */
   genUI?: boolean;
+  /** 🤖 Agent mode (Phase 12): the model has tools; replaces the "no web search was done" rule. */
+  agent?: boolean;
   /** Spoken conversation (📞 voice call): answers are read aloud, so keep them short and plain. */
   voice?: boolean;
   /** Passages from the user's own documents (Phase 4 RAG): a formatted <source kind="document"> block. */
   documents?: string;
 }
+
+/** Agent mode: when to use which tool, and how to answer afterwards. */
+export const AGENT_PROMPT = [
+  "Agent mode: you can call tools. Use them only when they help:",
+  "- current facts, news, prices, scores → web_search, then read_url on the best result for details;",
+  "- any arithmetic beyond the trivial → call calculator right away; don't work it out in your reasoning first;",
+  "- today's date or time → datetime; the user's uploaded files → search_my_docs;",
+  "- remember only when the user asks you to; create_file when they want something to download.",
+  "Don't call tools for greetings or things you already know well. Call one tool at a time and read its result before the next.",
+  "When done, answer in the language and script of the user's own message — not the language of the pages or tool results you read.",
+  "Cite web results like [1], [2] using the numbers in the tool results. Never invent a source.",
+].join("\n");
 
 /** For voice calls: the answer is spoken sentence by sentence, so long or formatted replies sound bad and are slow. */
 export const VOICE_PROMPT =
@@ -68,7 +82,9 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
   ];
 
   const web: NonNullable<SystemPromptInput["web"]> = input.web ?? { kind: "off" };
-  if (web.kind === "off") {
+  if (input.agent) {
+    lines.push("", AGENT_PROMPT);
+  } else if (web.kind === "off") {
     lines.push(
       "- No web search was done for this message. If asked about live or very recent events, say your information may be out of date. Never pretend you looked something up or browsed a website.",
     );

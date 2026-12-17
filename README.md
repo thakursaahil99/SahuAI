@@ -622,6 +622,39 @@ from `GET /api/capabilities` (login required, no hardware details).
 Tests: `pnpm --filter @sahu/web test lib/llm/phase11` (registry, routing rules, admin overrides, nvidia-smi parsing,
 feature flags).
 
+### 5.10 🤖 Agent mode: tools, step by step (Phase 12)
+
+Turn on **Agent** under the message box. Sahu can then use tools over several steps and shows a
+**"🤖 What Sahu did"** list (open while it works, folded when the answer is done; it's saved with the answer):
+
+| Tool | What it does | Needs |
+|---|---|---|
+| 🔎 `web_search` | Searches the web (DuckDuckGo or SearXNG) | 🌐 Search not *Off* |
+| 📖 `read_url` | Reads one public page; private/LAN addresses are blocked, robots.txt respected | 🌐 Search not *Off* |
+| 🧮 `calculator` | Exact maths: + − × ÷ % ^, n!, sqrt, log, sin, round… (own parser, never `eval`) | — |
+| 🕒 `datetime` | Today's date/time in any time zone | — |
+| 📄 `search_my_docs` | Searches your uploaded documents, cites `[Doc: file, p.N]` | A ready document |
+| 💾 `remember` / 🧠 `recall` | Saves / lists facts in your memory (same list as Settings → Memory) | — |
+| 📝 `create_file` | Makes a downloadable .md / .csv / .txt (download button in the step list) | — |
+| 🐍 `run_python` | **Not yet** — needs Pyodide (≈14 MB download); waiting for approval | — |
+
+How it works: the model gets the tools through Ollama's `tools` parameter and calls one at a time
+(`lib/agent/loop.ts`). Limits: **`AGENT_MAX_STEPS`** tool steps (default 8) and **`AGENT_BUDGET_SECONDS`**
+(default 180 — the build prompt says 90 s, but one thinking step alone takes 30–150 s on a 4 GB GPU). When a limit is hit,
+a tool the model already asked for still runs, then it must answer with what it has. Each tool result is cut to fit the
+small context window. **Stop** works at any step.
+
+Safety: every tool call is logged in the `tool_calls` table (user, tool, ok, time — no arguments, they can be personal),
+and each user gets **`AGENT_TOOL_CALLS_PER_DAY`** calls per 24 h (default 150; admins unlimited). The toggle only
+appears when the model can call tools (capability flags, §5.9); a turn from a model without tools runs as normal chat.
+Voice calls never use agent mode.
+
+Measured on this PC (GTX 1050 Ti, qwen3:4b): "1234 × 5678 + 99" → 🧮 → correct in ~65 s; "current RBI repo rate" →
+🔎 + 📖 → cited answer in ~150 s. Agent answers are slower than normal chat; use it when you need tools.
+
+Tests: `pnpm --filter @sahu/web test lib/agent` (calculator, every tool, the loop's limits/cap/errors, source numbering,
+the chat stream).
+
 ---
 
 ## 6. GPU (optional)
@@ -744,5 +777,6 @@ LICENSES.md            the license of every dependency
 | 9 | `sahu-nano` from scratch | 🧪 model code, own tokenizer + training notebook, CPU server ✅ (syntax-checked; not run yet) · Colab training run pending |
 | 10 | Deployment (PC / Oracle Free / HF Space) | 🟡 PC + free Cloudflare quick tunnel live-checked 2026-12-12 (`share-sahu.cmd`): public https signup, login, chat (107 s answer streamed fine), Secure cookies. Oracle Free VM / HF Space still to do |
 | 11 | Model registry, router, capability flags | ✅ registry + fast/main router + /admin model switch + feature flags (§5.9), 2026-12-17 |
-| 12–18 | Agents, research, vision, MCP, DPO… | |
+| 12 | Agent mode + tools + Python sandbox | 🟡 agent loop + 8 tools + step list + tool log/daily cap ✅ (live-checked 2026-12-17: calculator, search → read → cited answer); 🐍 Python sandbox waits for the Pyodide download |
+| 13–18 | Research, vision, MCP, DPO… | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

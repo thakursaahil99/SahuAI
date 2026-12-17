@@ -1,5 +1,5 @@
 import { and, asc, desc, eq, exists, gt, ilike, inArray, isNull, or, sql } from "drizzle-orm";
-import type { ConversationListItem, Feedback, StoredMessage, DocSource } from "@sahu/shared";
+import type { AgentStep, ConversationListItem, Feedback, StoredMessage, DocSource } from "@sahu/shared";
 import {
   conversations,
   messages,
@@ -110,6 +110,7 @@ export function toStoredMessage(m: DbMessage): StoredMessage {
     latencyMs: m.latencyMs,
     sources: m.sources ?? [],
     docSources: m.docSources ?? [],
+    agentSteps: m.agentSteps ?? [],
   };
 }
 
@@ -148,6 +149,7 @@ export async function insertMessage(
     stopped?: boolean;
     sources?: MessageSource[] | null;
     docSources?: DocSource[] | null;
+    agentSteps?: AgentStep[] | null;
   },
 ): Promise<DbMessage> {
   const [row] = await db.insert(messages).values(input).returning();

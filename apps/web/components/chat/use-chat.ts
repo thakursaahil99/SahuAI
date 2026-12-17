@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import {
   createSseParser,
   toChatEvent,
+  type AgentStep,
   type ChatAction,
   type ChatRequestInput,
   type ChatSource,
@@ -34,6 +35,8 @@ export interface UIMessage {
   sources?: ChatSource[];
   /** Document passages given to the model (Phase 4). */
   docSources?: DocSource[];
+  /** 🤖 Agent mode: what Sahu did (Phase 12). */
+  agentSteps?: AgentStep[];
   error?: string;
   stats?: { tokensOut: number; latencyMs: number };
   feedback?: Feedback | null;
@@ -55,6 +58,8 @@ export interface RunOptions {
   documentIds?: string[];
   /** Knowledge bases to search for this turn. */
   knowledgeBaseIds?: string[];
+  /** 🤖 Agent mode (Phase 12): tools over several steps. */
+  agent?: boolean;
 }
 
 /** crypto.randomUUID only exists on https/localhost; plain-http LAN testing needs a fallback. */
@@ -74,6 +79,7 @@ export function fromStored(m: StoredMessage): UIMessage {
     feedback: m.feedback,
     sources: m.sources,
     docSources: m.docSources,
+    agentSteps: m.agentSteps,
     stats: m.tokensOut && m.latencyMs ? { tokensOut: m.tokensOut, latencyMs: m.latencyMs } : undefined,
   };
 }
@@ -184,6 +190,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           deepThink: opts.deepThink,
           documentIds: opts.documentIds ?? [],
           knowledgeBaseIds: opts.knowledgeBaseIds ?? [],
+          agent: opts.agent ?? false,
         };
         const res = await apiFetch("/api/chat", {
           method: "POST",
@@ -235,6 +242,14 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
             case "documents":
               patch(assistantId, (m) => ({ ...m, docSources: e.data }));
               break;
+            case "step": {
+              const step = e.data;
+              patch(assistantId, (m) => ({
+                ...m,
+                agentSteps: [...(m.agentSteps ?? []).filter((s) => s.n !== step.n), step].sort((a, b) => a.n - b.n),
+              }));
+              break;
+            }
           }
         });
 
@@ -265,7 +280,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           const found = await recoverSavedAnswer(conversationIdRef.current!, assistantServerId!, ac.signal);
           if (found) {
             outcome = { state: found.state, stats: found.stats };
-            patch(assistantId, (m) => ({ ...m, content: found.content, sources: found.sources, docSources: found.docSources }));
+            patch(assistantId, (m) => ({ ...m, content: found.content, sources: found.sources, docSources: found.docSources, agentSteps: found.agentSteps }));
           } else if (!ac.signal.aborted) {
             outcome = { state: "error", error: "The connection dropped and the answer couldn't be loaded — please try again." };
           }

@@ -19,6 +19,7 @@ const Markdown = dynamic(loadMarkdown);
 if (typeof window !== "undefined") void loadMarkdown();
 import { DocSourceCards, SourceCards } from "./sources";
 import type { UIMessage } from "./use-chat";
+import { AgentSteps } from "./agent-steps";
 
 interface Props {
   message: UIMessage;
@@ -101,6 +102,7 @@ function UserMessage({ message, canEdit, busy, onEdit }: Props) {
 /** Orb avatar state: what Sahu is doing for this answer right now. */
 function orbState(message: UIMessage): OrbState {
   if (message.state !== "streaming") return "idle";
+  if (message.agentSteps?.some((s) => s.status === "running")) return "searching";
   if (message.step === "searching" || message.step === "reading" || message.step === "documents") return "searching";
   // Thinking until the first token, then "speaking" (pulse) while text streams.
   return message.content === "" ? "thinking" : "speaking";
@@ -114,6 +116,7 @@ function AssistantMessage({ message, canRegenerate, busy, onRegenerate, onFeedba
     <div className="flex gap-3">
       <SahuOrb decorative size={28} state={orbState(message)} className="mt-1" />
       <div className="min-w-0 flex-1">
+        {message.agentSteps && message.agentSteps.length > 0 && <AgentSteps steps={message.agentSteps} live={streaming} />}
         {waiting ? (
           <StatusLine message={message} />
         ) : (

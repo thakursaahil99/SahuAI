@@ -16,6 +16,8 @@ export interface Features {
   search: boolean;
   /** Phase 7: whisper.cpp / Piper configured → 🎤 / 🔊 buttons. Absent = both off. */
   voice?: VoiceFeatures;
+  /** Phase 12: the model can call tools → show the 🤖 Agent toggle. */
+  agent?: boolean;
 }
 
 interface ShellContext {

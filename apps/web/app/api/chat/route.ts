@@ -30,6 +30,7 @@ import { registerGeneration, unregisterGeneration } from "@/lib/chat/active";
 import { effectiveContext } from "@/lib/llm/registry";
 import { routeModel } from "@/lib/llm/router";
 import { getEmbedder } from "@/lib/search";
+import { buildAgentDeps } from "@/lib/agent/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -120,6 +121,9 @@ export async function POST(req: NextRequest) {
     const abort = new AbortController();
     registerGeneration(assistantMessageId, user.id, abort);
 
+    // 🤖 Agent mode only when the model can call tools (else the turn runs as normal chat).
+    const useAgent = input.agent && capabilities.features.tools.available;
+
     // Easy messages may go to the fast model; documents, forced search, code and Deep think stay on the main one.
     const installed = capabilities.installedModels;
     const routed = routeModel(
@@ -127,6 +131,7 @@ export async function POST(req: NextRequest) {
         purpose: "answer",
         message: userMessage.content,
         deepThink: input.deepThink,
+        agent: useAgent,
         hasDocuments: turnDocs.ready.length > 0,
         forcedSearch: input.search === "on",
       },
@@ -148,6 +153,7 @@ export async function POST(req: NextRequest) {
         history,
         deepThink: input.deepThink,
         voice: input.voice,
+        agent: useAgent,
         userName: user.name,
         wantTitle: isNew,
         search: input.search,
@@ -174,6 +180,8 @@ export async function POST(req: NextRequest) {
             { topK: env.RAG_TOP_K, pages: pageHints(turn.message) },
             signal,
           ),
+        // 🌐 off also turns off the web tools.
+        agent: useAgent ? await buildAgentDeps(db, user, webDeps) : undefined,
         research: webDeps
           ? createResearch({
               web: webDeps,
@@ -199,6 +207,7 @@ export async function POST(req: NextRequest) {
               stopped: r.outcome !== "done",
               sources: r.sources.length ? r.sources : null,
               docSources: r.docSources.length ? r.docSources : null,
+              agentSteps: r.agentSteps.length ? r.agentSteps : null,
             });
           }
           await addDailyTokens(db, user.id, today, r.tokensIn + r.tokensOut);

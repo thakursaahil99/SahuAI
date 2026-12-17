@@ -23,7 +23,12 @@ export interface OllamaProviderOptions {
 }
 
 interface OllamaChunk {
-  message?: { role?: string; content?: string; thinking?: string };
+  message?: {
+    role?: string;
+    content?: string;
+    thinking?: string;
+    tool_calls?: { function?: { name?: string; arguments?: unknown } }[];
+  };
   done?: boolean;
   prompt_eval_count?: number;
   eval_count?: number;
@@ -76,7 +81,10 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LLMProvider {
       params.maxTokens !== undefined && forced ? params.maxTokens + FORCED_THINKING_HEADROOM : params.maxTokens;
     const body: Record<string, unknown> = {
       model: params.model,
-      messages: forced ? withBriefReasoning(params.messages) : params.messages,
+      messages: toOllamaMessages(forced ? withBriefReasoning(params.messages) : params.messages),
+      ...(params.tools?.length && {
+        tools: params.tools.map((t) => ({ type: "function", function: t })),
+      }),
       stream: true,
       think,
       keep_alive: opts.keepAlive,
@@ -113,6 +121,13 @@ export function createOllamaProvider(opts: OllamaProviderOptions): LLMProvider {
         const content = chunk.message?.content;
         if (thinking) yield { type: "thinking", text: thinking };
         if (content) yield { type: "content", text: content };
+        const calls = chunk.message?.tool_calls;
+        if (calls?.length) {
+          yield {
+            type: "tool_calls",
+            calls: calls.map((c) => ({ name: c.function?.name ?? "", arguments: parseArgs(c.function?.arguments) })),
+          };
+        }
         if (chunk.done) {
           yield { type: "done", tokensIn: chunk.prompt_eval_count ?? 0, tokensOut: chunk.eval_count ?? 0 };
           return;
@@ -157,6 +172,32 @@ export function createThinkingProbe(baseUrl: string, f: typeof fetch = fetch): (
 }
 
 /** Parses a newline-delimited JSON byte stream. Lines may be split across chunks. */
+/** Our messages → Ollama's (tool calls and tool results use Ollama's field names). */
+export function toOllamaMessages(messages: LLMChatParams["messages"]): Record<string, unknown>[] {
+  return messages.map((m) => ({
+    role: m.role,
+    content: m.content,
+    ...(m.toolCalls?.length && {
+      tool_calls: m.toolCalls.map((c) => ({ function: { name: c.name, arguments: c.arguments } })),
+    }),
+    ...(m.role === "tool" && m.toolName && { tool_name: m.toolName }),
+  }));
+}
+
+/** Ollama sends arguments as an object; some models send a JSON string. */
+function parseArgs(raw: unknown): Record<string, unknown> {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  if (typeof raw === "string") {
+    try {
+      const v = JSON.parse(raw) as unknown;
+      if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>;
+    } catch {
+      /* not JSON */
+    }
+  }
+  return {};
+}
+
 export async function* readNdjson<T>(body: ReadableStream<Uint8Array>): AsyncGenerator<T> {
   const reader = body.getReader();
   const decoder = new TextDecoder();

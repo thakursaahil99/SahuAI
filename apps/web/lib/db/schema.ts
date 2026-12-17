@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { ChatSource, DocSource } from "@sahu/shared";
+import type { AgentStep, ChatSource, DocSource } from "@sahu/shared";
 import {
   boolean,
   check,
@@ -108,6 +108,8 @@ export const messages = pgTable(
     sources: jsonb("sources").$type<MessageSource[]>(),
     /** Document passages the answer was based on (Phase 4). */
     docSources: jsonb("doc_sources").$type<DocSource[]>(),
+    /** Agent mode: the tool steps behind this answer (Phase 12). */
+    agentSteps: jsonb("agent_steps").$type<AgentStep[]>(),
     tokensIn: integer("tokens_in"),
     tokensOut: integer("tokens_out"),
     latencyMs: integer("latency_ms"),
@@ -257,6 +259,25 @@ export const appSettings = pgTable("app_settings", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   updatedBy: uuid("updated_by").references(() => users.id, { onDelete: "set null" }),
 });
+
+/**
+ * Every agent tool call (Phase 12, build prompt §14.2): an audit log, and the source of the
+ * per-user daily cap. Arguments are not stored (they can contain personal text).
+ */
+export const toolCalls = pgTable(
+  "tool_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tool: text("tool").notNull(),
+    ok: boolean("ok").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tool_calls_user_created_idx").on(t.userId, t.createdAt)],
+);
 
 export type User = typeof users.$inferSelect;
 export type UserMemory = typeof userMemories.$inferSelect;

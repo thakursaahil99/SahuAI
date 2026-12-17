@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, Brain, Globe, Square } from "lucide-react";
+import { ArrowUp, Bot, Brain, Globe, Square } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MAX_MESSAGE_CHARS, type SearchMode } from "@sahu/shared";
 
@@ -8,6 +8,9 @@ interface Props {
   busy: boolean;
   deepThink: boolean;
   onDeepThinkChange: (v: boolean) => void;
+  /** 🤖 Agent mode; null = not available on this server (toggle hidden). */
+  agent?: boolean | null;
+  onAgentChange?: (v: boolean) => void;
   /** null = web search not available on this server (toggle hidden). */
   search: SearchMode | null;
   onSearchChange: (m: SearchMode) => void;
@@ -36,6 +39,8 @@ export function Composer({
   busy,
   deepThink,
   onDeepThinkChange,
+  agent = null,
+  onAgentChange,
   search,
   onSearchChange,
   onSend,
@@ -171,6 +176,20 @@ export function Composer({
           <Brain className="size-4" aria-hidden />
           Deep think
         </button>
+        {agent !== null && (
+          <button
+            type="button"
+            aria-pressed={agent}
+            onClick={() => onAgentChange?.(!agent)}
+            title="Agent: Sahu can search, read pages, calculate, check your documents and make files, step by step (slower)"
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ring-1 transition-colors ${
+              agent ? "bg-ok/15 text-ok ring-ok/50" : "text-muted ring-white/10 hover:text-ink"
+            }`}
+          >
+            <Bot className="size-4" aria-hidden />
+            Agent
+          </button>
+        )}
         </div>
 
         <div className="flex items-center gap-2">

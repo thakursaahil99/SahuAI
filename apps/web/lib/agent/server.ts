@@ -1,0 +1,71 @@
+import "server-only";
+import { and, count, eq, gte } from "drizzle-orm";
+import { toolCalls, type User } from "@/lib/db/schema";
+import type { Db } from "@/lib/db/types";
+import { getEnv } from "@/lib/env";
+import { addMemory, listMemories } from "@/lib/memory/repo";
+import { listDocuments } from "@/lib/rag/repo";
+import { retrievePassages } from "@/lib/rag/retrieve";
+import { getEmbedder, readPage } from "@/lib/search";
+import type { WebSearchDeps } from "@/lib/search/pipeline";
+import { searchWeb } from "@/lib/search/searxng";
+import type { RunChatDeps } from "@/lib/chat/run-chat";
+import { availableTools, type AgentToolDeps } from "./tools";
+
+/**
+ * Wires agent mode to the real world for one request (build prompt §14.2):
+ * search + page reading only when web search is on (the fetcher blocks private IPs),
+ * the user's own ready documents, their memory, and the per-user daily tool cap
+ * counted from the `tool_calls` audit table.
+ */
+export async function buildAgentDeps(db: Db, user: User, web: WebSearchDeps | null): Promise<NonNullable<RunChatDeps["agent"]>> {
+  const env = getEnv();
+
+  const readyDocIds = (await listDocuments(db, user.id)).filter((d) => d.status === "ready").map((d) => d.id);
+
+  const toolDeps: AgentToolDeps = {
+    now: () => new Date(),
+    timeZone: env.APP_TIMEZONE,
+    ...(web && {
+      webSearch: (query, signal) =>
+        web.search
+          ? web.search(query, { limit: 5, signal })
+          : searchWeb(query, { baseUrl: web.searxngUrl!, limit: 5, signal }),
+      readUrl: (url, signal) => readPage(url, signal),
+    }),
+    ...(readyDocIds.length > 0 && {
+      searchDocs: async (query, signal) =>
+        (await retrievePassages(db, getEmbedder(), user.id, readyDocIds, query, { topK: 4 }, signal)).map((p) => ({
+          filename: p.filename,
+          page: p.page,
+          text: p.content,
+        })),
+    }),
+    remember: async (fact) => (await addMemory(db, user.id, fact)).status,
+    recall: async () => (await listMemories(db, user.id)).map((m) => m.content),
+  };
+
+  const cap = user.role === "admin" ? null : env.AGENT_TOOL_CALLS_PER_DAY;
+  return {
+    tools: availableTools(toolDeps),
+    toolDeps,
+    maxSteps: env.AGENT_MAX_STEPS,
+    budgetMs: env.AGENT_BUDGET_SECONDS * 1000,
+    allowToolCall: async () => {
+      if (cap === null) return true;
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const [row] = await db
+        .select({ n: count() })
+        .from(toolCalls)
+        .where(and(eq(toolCalls.userId, user.id), gte(toolCalls.createdAt, since)));
+      return (row?.n ?? 0) < cap;
+    },
+    onToolCall: (tool, ok, durationMs) => {
+      console.info(`[agent] user=${user.id} tool=${tool} ok=${ok} ${durationMs}ms`);
+      void db
+        .insert(toolCalls)
+        .values({ userId: user.id, tool, ok, durationMs })
+        .catch((err: unknown) => console.warn("[agent] tool log failed", err instanceof Error ? err.message : err));
+    },
+  };
+}

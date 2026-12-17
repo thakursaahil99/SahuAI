@@ -17,6 +17,8 @@ export interface RouteInput {
   purpose: RoutePurpose;
   message?: string;
   deepThink?: boolean;
+  /** 🤖 Agent mode: tool calling needs the stronger model. */
+  agent?: boolean;
   /** Documents or knowledge bases are part of this turn. */
   hasDocuments?: boolean;
   /** Search mode "on" (the answer will be built on web sources). */
@@ -32,7 +34,7 @@ export interface ModelChoice {
 
 export interface RouteResult {
   model: string;
-  reason: "helper" | "easy" | "default" | "deep" | "fast-not-installed";
+  reason: "helper" | "easy" | "default" | "deep" | "agent" | "fast-not-installed";
 }
 
 const CODE_OR_MATH =
@@ -59,6 +61,7 @@ export function routeModel(input: RouteInput, choice: ModelChoice, installed: re
     return { model: choice.main, reason: fast ? "fast-not-installed" : "default" };
   }
   if (input.deepThink) return { model: choice.main, reason: "deep" };
+  if (input.agent) return { model: choice.main, reason: "agent" };
   if (fastUsable && !input.hasDocuments && !input.forcedSearch && isEasyMessage(input.message ?? "")) {
     return { model: fast, reason: "easy" };
   }

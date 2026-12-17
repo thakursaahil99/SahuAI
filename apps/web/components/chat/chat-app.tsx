@@ -32,6 +32,7 @@ interface Props {
 export function ChatApp({ conversationId, initialMessages, title }: Props) {
   const shell = useShell();
   const [deepThink, setDeepThink] = useState(false);
+  const [agent, setAgent] = useState(false);
   const [search, setSearch] = useSearchMode(shell.features.search);
   const docs = useAttachments(conversationId);
   const { lang } = useI18n();
@@ -39,6 +40,7 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
   const [dictated, setDictated] = useState<{ text: string; id: number } | null>(null);
   const opts: RunOptions = {
     deepThink,
+    agent: agent && Boolean(shell.features.agent),
     search,
     documentIds: docs.documentIds,
     knowledgeBaseIds: docs.knowledgeBaseIds,
@@ -168,6 +170,8 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
           busy={chat.isStreaming}
           deepThink={deepThink}
           onDeepThinkChange={setDeepThink}
+          agent={shell.features.agent ? agent : null}
+          onAgentChange={setAgent}
           search={shell.features.search ? search : null}
           onSearchChange={setSearch}
           onSend={(text) => {

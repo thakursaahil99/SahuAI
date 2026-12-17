@@ -30,6 +30,8 @@ export const chatRequestSchema = z.object({
   deepThink: z.boolean().default(false),
   /** Spoken conversation (📞 voice call, Phase 15): short answers without tables, code or lists. */
   voice: z.boolean().default(false),
+  /** 🤖 Agent mode (Phase 12): the model may use tools (search, read pages, calculator, …) over several steps. */
+  agent: z.boolean().default(false),
   /** Documents to use for this message (Phase 4). Ones attached to the chat are used automatically. */
   documentIds: z.array(z.uuid()).max(20).default([]),
   /** Knowledge bases to search for this message (Phase 4). */
@@ -68,6 +70,48 @@ export function docCitation(filename: string, page: number | null): string {
   return page ? `[Doc: ${filename}, p.${page}]` : `[Doc: ${filename}]`;
 }
 
+// ───────────────────────── agent mode (Phase 12) ─────────────────────────
+
+export type AgentToolName =
+  | "web_search"
+  | "read_url"
+  | "calculator"
+  | "datetime"
+  | "search_my_docs"
+  | "remember"
+  | "recall"
+  | "create_file"
+  | "run_python";
+
+export const AGENT_TOOL_ICONS: Record<AgentToolName, string> = {
+  web_search: "🔎",
+  read_url: "📖",
+  calculator: "🧮",
+  datetime: "🕒",
+  search_my_docs: "📄",
+  remember: "💾",
+  recall: "🧠",
+  create_file: "📝",
+  run_python: "🐍",
+};
+
+/** A downloadable file made by the create_file tool (kept small: max 100k characters). */
+export interface AgentFile {
+  name: string;
+  mime: string;
+  content: string;
+}
+
+/** One step of "What Sahu did". Sent as it starts ("running") and again when it ends. */
+export interface AgentStep {
+  /** 1-based, stable across the running → done/failed updates. */
+  n: number;
+  tool: AgentToolName;
+  label: string;
+  status: "running" | "done" | "failed";
+  file?: AgentFile;
+}
+
 export interface ChatEventMap {
   /** `userMessageId` = the saved user message; `messageId` = the assistant answer being generated. */
   meta: { conversationId: string; userMessageId: string; messageId: string; model: string };
@@ -77,6 +121,8 @@ export interface ChatEventMap {
   /** Document passages given to the model for this answer (Phase 4). */
   documents: DocSource[];
   token: { t: string };
+  /** Agent mode: a tool step started or finished (same `n` = update of that step). */
+  step: AgentStep;
   done: { tokensIn: number; tokensOut: number; latencyMs: number };
   /** Friendly Hinglish message, safe to show to the user. */
   error: { message: string };
@@ -96,6 +142,7 @@ const EVENT_NAMES: ReadonlySet<string> = new Set<ChatEventName>([
   "sources",
   "documents",
   "token",
+  "step",
   "done",
   "error",
   "title",

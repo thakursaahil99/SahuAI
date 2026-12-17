@@ -5,14 +5,32 @@
  */
 
 export interface LLMMessage {
-  role: "system" | "user" | "assistant";
+  role: "system" | "user" | "assistant" | "tool";
   content: string;
+  /** Assistant turn that asked for tools (agent mode, Phase 12). */
+  toolCalls?: LLMToolCall[];
+  /** For role "tool": which tool this result is from. */
+  toolName?: string;
+}
+
+/** A tool the model may call (JSON Schema parameters, Ollama/OpenAI style). */
+export interface LLMToolSpec {
+  name: string;
+  description: string;
+  parameters: { type: "object"; properties: Record<string, unknown>; required?: string[] };
+}
+
+export interface LLMToolCall {
+  name: string;
+  arguments: Record<string, unknown>;
 }
 
 export type LLMStreamChunk =
   | { type: "content"; text: string }
   /** Reasoning text from thinking mode. Never shown to the user (only drives the "thinking" status). */
   | { type: "thinking"; text: string }
+  /** The model wants these tools run (agent mode). */
+  | { type: "tool_calls"; calls: LLMToolCall[] }
   | { type: "done"; tokensIn: number; tokensOut: number };
 
 export interface LLMChatParams {
@@ -27,6 +45,8 @@ export interface LLMChatParams {
   maxTokens?: number;
   /** Constrain output to valid JSON (small classifier prompts). */
   format?: "json";
+  /** Tools the model may call (agent mode). */
+  tools?: LLMToolSpec[];
 }
 
 export interface LLMProvider {
