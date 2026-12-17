@@ -64,6 +64,8 @@ export interface RunOptions {
   agent?: boolean;
   /** 📷 Photos for this turn (Phase 14), shrunk data URLs. */
   images?: string[];
+  /** 🤖 Custom Sahu Agent for a new chat (Phase 16). */
+  agentId?: string | null;
 }
 
 /** crypto.randomUUID only exists on https/localhost; plain-http LAN testing needs a fallback. */
@@ -197,6 +199,7 @@ export function useChat(opts: { conversationId: string | null; initialMessages: 
           knowledgeBaseIds: opts.knowledgeBaseIds ?? [],
           agent: opts.agent ?? false,
           images: opts.images ?? [],
+          agentId: opts.agentId ?? null,
         };
         const res = await apiFetch("/api/chat", {
           method: "POST",

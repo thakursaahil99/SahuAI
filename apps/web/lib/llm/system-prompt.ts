@@ -35,6 +35,8 @@ export interface SystemPromptInput {
   documents?: string;
   /** 📷 The user attached photos (Phase 14): read them carefully, OCR, add up bills. */
   vision?: boolean;
+  /** 🤖 Custom Sahu Agent block (Phase 16, lib/agents agentPersonaPrompt). */
+  persona?: string;
 }
 
 /** Agent mode: when to use which tool, and how to answer afterwards. */
@@ -101,6 +103,8 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
   if (input.vision) lines.push("", VISION_PROMPT);
   if (input.voice) lines.push("", VOICE_PROMPT);
   else if (input.genUI) lines.push("", GENUI_PROMPT);
+
+  if (input.persona) lines.push("", input.persona);
 
   if (input.memories?.length) {
     lines.push("", "Things the user asked you to remember:", ...input.memories.map((m) => `- ${m}`));

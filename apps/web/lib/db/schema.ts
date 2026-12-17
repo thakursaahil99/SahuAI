@@ -40,6 +40,8 @@ export interface UserSettings {
   memory?: boolean;
   /** Opt-in for using this user's 👍/👎 data in future fine-tunes (§8.4). */
   trainingConsent?: boolean;
+  /** Opt-in (Phase 16): Sahu may save lasting facts from chats by itself. */
+  autoMemory?: boolean;
 }
 
 export const users = pgTable(
@@ -89,6 +91,8 @@ export const conversations = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     /** Soft delete: hidden everywhere, purged later by a maintenance job. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** 🤖 Custom Sahu Agent this chat talks to (Phase 16). No FK: an agent deleted later just turns the chat back into plain Sahu. */
+    agentId: uuid("agent_id"),
   },
   (t) => [index("conversations_user_updated_idx").on(t.userId, t.updatedAt.desc())],
 );
@@ -162,6 +166,10 @@ export const userMemories = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     content: text("content").notNull(),
+    /** "manual" = the user said "yaad rakhna" or typed it in Settings; "auto" = background memory (Phase 16, opt-in). */
+    source: text("source").notNull().default("manual"),
+    /** nomic-embed-text vector (768, same as document chunks) for picking relevant facts; filled lazily. */
+    embedding: vector("embedding", { dimensions: 768 }),
     createdAt: createdAt(),
   },
   (t) => [index("user_memories_user_created_idx").on(t.userId, t.createdAt)],
@@ -343,7 +351,101 @@ export const pushSubscriptions = pgTable(
   (t) => [index("push_subscriptions_user_idx").on(t.userId)],
 );
 
+// ───────────────────────── Phase 16: canvas, custom agents, scheduled tasks ─────────────────────────
+
+/** ✍️ Canvas: a document / code / HTML page the user and Sahu edit together, with every version kept. */
+export const canvases = pgTable(
+  "canvases",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    conversationId: uuid("conversation_id").references(() => conversations.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    /** "doc" (Markdown), "code", or "html" (live preview). */
+    kind: text("kind").notNull(),
+    language: text("language"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("canvases_user_updated_idx").on(t.userId, t.updatedAt.desc())],
+);
+
+export const canvasVersions = pgTable(
+  "canvas_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    canvasId: uuid("canvas_id")
+      .notNull()
+      .references(() => canvases.id, { onDelete: "cascade" }),
+    /** 1, 2, 3… per canvas. */
+    n: integer("n").notNull(),
+    content: text("content").notNull(),
+    /** "user" (typed/saved) or "ai" (Sahu edited it). */
+    author: text("author").notNull(),
+    /** What was asked ("make it formal"), for the version list. */
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("canvas_versions_canvas_n_idx").on(t.canvasId, t.n)],
+);
+
+/** 🤖 Custom Sahu Agents: the user's own assistants (instructions, tools, knowledge base, starters). */
+export const sahuAgents = pgTable(
+  "sahu_agents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    emoji: text("emoji").notNull().default("🤖"),
+    description: text("description").notNull().default(""),
+    instructions: text("instructions").notNull(),
+    /** Agent-mode tools it may use (empty = plain chat). */
+    tools: jsonb("tools").$type<string[]>().notNull().default([]),
+    starters: jsonb("starters").$type<string[]>().notNull().default([]),
+    /** The owner's knowledge base it searches (only in the owner's own chats; others can't read it). */
+    knowledgeBaseId: uuid("knowledge_base_id").references(() => knowledgeBases.id, { onDelete: "set null" }),
+    /** Set = anyone logged in with the link can chat with it. */
+    shareToken: text("share_token").unique(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("sahu_agents_owner_idx").on(t.ownerId)],
+);
+
+/** ⏰ Scheduled tasks ("Har subah 8 baje meri news summary bhejo"): run on the job queue, delivered as notifications. */
+export const schedules = pgTable(
+  "schedules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    prompt: text("prompt").notNull(),
+    /** Search the web first (news, prices…). */
+    search: boolean("search").notNull().default(true),
+    hour: smallint("hour").notNull(),
+    minute: smallint("minute").notNull().default(0),
+    /** 0 = Sunday … 6 = Saturday; empty = every day. */
+    days: jsonb("days").$type<number[]>().notNull().default([]),
+    timeZone: text("time_zone").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    nextRunAt: timestamp("next_run_at", { withTimezone: true }).notNull(),
+    lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("schedules_due_idx").on(t.enabled, t.nextRunAt), index("schedules_user_idx").on(t.userId)],
+);
+
 export type User = typeof users.$inferSelect;
+export type Canvas = typeof canvases.$inferSelect;
+export type CanvasVersion = typeof canvasVersions.$inferSelect;
+export type SahuAgent = typeof sahuAgents.$inferSelect;
+export type Schedule = typeof schedules.$inferSelect;
 export type UserMemory = typeof userMemories.$inferSelect;
 export type Conversation = typeof conversations.$inferSelect;
 export type DbMessage = typeof messages.$inferSelect;

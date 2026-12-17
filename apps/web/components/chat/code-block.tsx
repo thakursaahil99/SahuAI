@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { OpenInCanvasButton } from "@/components/canvas/open-button";
 import { CopyButton } from "./copy-button";
 
 /**
@@ -35,7 +36,10 @@ export function CodeBlock({ code, lang }: { code: string; lang?: string }) {
     <div className="code-block my-3 overflow-hidden rounded-2xl border border-white/10 bg-[#24292e]">
       <div className="flex items-center justify-between border-b border-white/10 px-3 py-1">
         <span className="font-mono text-xs text-muted">{lang || "text"}</span>
-        <CopyButton text={code} label="Copy code" />
+        <span className="flex items-center">
+          <OpenInCanvasButton text={code} language={lang} compact />
+          <CopyButton text={code} label="Copy code" />
+        </span>
       </div>
       {highlighted?.code === code ? (
         // Shiki escapes the code itself; its output is safe HTML.

@@ -67,9 +67,12 @@ export async function getConversation(db: Db, userId: string, id: string): Promi
 export async function createConversation(
   db: Db,
   userId: string,
-  input: { title: string; model: string },
+  input: { title: string; model: string; agentId?: string | null },
 ): Promise<Conversation> {
-  const [row] = await db.insert(conversations).values({ userId, title: input.title, model: input.model }).returning();
+  const [row] = await db
+    .insert(conversations)
+    .values({ userId, title: input.title, model: input.model, agentId: input.agentId ?? null })
+    .returning();
   if (!row) throw new Error("conversation insert returned nothing");
   return row;
 }

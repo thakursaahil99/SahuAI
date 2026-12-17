@@ -50,6 +50,13 @@
       "when": 1797492175825,
       "tag": "0006_phase14_message_images",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797492880822,
+      "tag": "0007_phase16_memory_canvas_agents_schedules",
+      "breakpoints": true
     }
   ]
 }

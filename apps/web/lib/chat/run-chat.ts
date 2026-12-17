@@ -88,6 +88,8 @@ export interface ChatTurn {
   documentIds?: string[];
   /** 📷 Photos with this message (raw base64) for a vision model, Phase 14. */
   images?: string[];
+  /** 🤖 Custom Sahu Agent instructions for the system prompt, Phase 16. */
+  persona?: string;
 }
 
 export type ChatOutcome = "done" | "stopped" | "error";
@@ -207,6 +209,7 @@ export function createChatStream(
               memories: turn.memories,
               voice: turn.voice,
               agent: true,
+              persona: turn.persona,
             }),
             history: turn.history,
             user: turn.message,
@@ -291,6 +294,7 @@ export function createChatStream(
             genUI: !turn.voice && wantsInteractiveBlock(turn.message),
             voice: turn.voice,
             vision: Boolean(turn.images?.length),
+            persona: turn.persona,
             web,
           };
           // Room left after the answer, the bare system prompt, the message and a little history.

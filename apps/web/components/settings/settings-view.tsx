@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Contrast, Download, LogOut, Monitor, Moon, Sun, SunMoon, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Contrast, Download, LogOut, Monitor, Moon, Pencil, Sun, SunMoon, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type ComponentType, type ReactNode } from "react";
 import {
@@ -140,6 +140,8 @@ export function SettingsView({
         <MemorySection
           enabled={settings.memory}
           onToggle={(v) => void saveSetting("memory", v)}
+          autoMemory={settings.autoMemory}
+          onAutoMemory={(v) => void saveSetting("autoMemory", v)}
           initial={initialMemories}
           notify={notify}
         />
@@ -246,11 +248,15 @@ function ProfileSection({ user, notify }: { user: PublicUser; notify: (t: string
 function MemorySection({
   enabled,
   onToggle,
+  autoMemory,
+  onAutoMemory,
   initial,
   notify,
 }: {
   enabled: boolean;
   onToggle: (v: boolean) => void;
+  autoMemory: boolean;
+  onAutoMemory: (v: boolean) => void;
   initial: MemoryItem[];
   notify: (t: string, e?: boolean) => void;
 }) {
@@ -258,6 +264,21 @@ function MemorySection({
   const [items, setItems] = useState(initial);
   const [draft, setDraft] = useState("");
   const [confirmClear, setConfirmClear] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+
+  const saveEdit = async () => {
+    if (!editing?.text.trim()) return;
+    const res = await apiFetch(`/api/account/memories/${editing.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content: editing.text.trim() }),
+    });
+    if (!res.ok) return notify(await errorMessage(res), true);
+    const { memory } = (await res.json()) as { memory: MemoryItem };
+    setItems((list) => list.map((m) => (m.id === memory.id ? memory : m)));
+    setEditing(null);
+    notify(t("set.memoryEdited"));
+  };
 
   const add = async () => {
     const content = draft.trim();
@@ -299,12 +320,53 @@ function MemorySection({
       description={t("set.memoryHint")}
     >
       <Toggle label={t("set.memoryOn")} checked={enabled} onChange={onToggle} description={enabled ? undefined : t("set.memoryOffHint")} />
+      {enabled && <Toggle label={t("set.autoMemory")} checked={autoMemory} onChange={onAutoMemory} description={t("set.autoMemoryHint")} />}
 
       <ul className="mt-3 flex flex-col gap-2" aria-label={t("set.memory")}>
         {items.length === 0 && <li className="text-sm text-muted">{t("set.memoryEmpty")}</li>}
         {items.map((m) => (
           <li key={m.id} className="flex items-start gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm">
-            <span className="min-w-0 flex-1 break-words">{m.content}</span>
+            {editing?.id === m.id ? (
+              <form
+                className="flex min-w-0 flex-1 gap-1"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveEdit();
+                }}
+              >
+                <input
+                  value={editing.text}
+                  onChange={(e) => setEditing({ id: m.id, text: e.target.value })}
+                  maxLength={MAX_MEMORY_CHARS}
+                  aria-label={t("set.edit")}
+                  autoFocus
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-transparent px-2 py-1 text-base outline-none focus:border-primary md:text-sm"
+                />
+                <button type="submit" aria-label={t("set.save")} className="rounded-lg p-1 text-ok">
+                  <Check className="size-4" aria-hidden />
+                </button>
+                <button type="button" onClick={() => setEditing(null)} aria-label={t("set.cancel")} className="rounded-lg p-1 text-muted">
+                  <X className="size-4" aria-hidden />
+                </button>
+              </form>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 break-words">
+                  {m.content}
+                  {m.source === "auto" && (
+                    <span className="ml-2 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] text-primary-2">{t("set.autoBadge")}</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setEditing({ id: m.id, text: m.content })}
+                  aria-label={t("set.edit")}
+                  className="rounded-lg p-1 text-muted hover:text-ink"
+                >
+                  <Pencil className="size-4" aria-hidden />
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => void remove(m.id)}

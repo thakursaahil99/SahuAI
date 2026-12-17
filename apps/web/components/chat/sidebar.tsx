@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpenText, Check, Palette, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
+import { AlarmClock, BookOpenText, Bot, Check, PanelRight, Palette, Command, FileText, LogOut, MessageSquare, Pencil, Plus, Search, ShieldCheck, Trash2, X } from "lucide-react";
 import { openCommandPalette } from "@/components/command/command-palette";
 import { SESSION_HINT_KEY } from "@/lib/time";
 import Link from "next/link";
@@ -81,6 +81,23 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
         >
           <BookOpenText className="size-4" aria-hidden /> Deep Research
         </Link>
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ["/agents", Bot, "Agents"],
+              ["/canvas", PanelRight, "Canvas"],
+              ["/tasks", AlarmClock, "Tasks"],
+            ] as const
+          ).map(([href, Icon, label]) => (
+            <Link
+              key={href}
+              href={href}
+              className="flex flex-col items-center gap-1 rounded-2xl px-2 py-2 text-xs text-muted ring-1 ring-white/5 hover:text-ink hover:ring-white/15"
+            >
+              <Icon className="size-4" aria-hidden /> {label}
+            </Link>
+          ))}
+        </div>
         {features.imageGen && (
           <Link
             href="/images"

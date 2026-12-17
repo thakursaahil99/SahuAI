@@ -4,7 +4,7 @@ import { Menu, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import type { SearchMode, StoredMessage } from "@sahu/shared";
+import type { AgentInfo, SearchMode, StoredMessage } from "@sahu/shared";
 import { SahuOrb } from "@/components/orb/sahu-orb";
 import { firstName, greetingFor, takePendingPrompt } from "@/lib/greeting";
 import { AttachButton, AttachmentChips, KnowledgeBasePicker, useAttachments } from "./attachments";
@@ -28,9 +28,11 @@ interface Props {
   conversationId: string | null;
   initialMessages: StoredMessage[];
   title?: string;
+  /** 🤖 Custom Sahu Agent this chat talks to (Phase 16). */
+  agent?: AgentInfo | null;
 }
 
-export function ChatApp({ conversationId, initialMessages, title }: Props) {
+export function ChatApp({ conversationId, initialMessages, title, agent: sahuAgent = null }: Props) {
   const shell = useShell();
   const [deepThink, setDeepThink] = useState(false);
   const [agent, setAgent] = useState(false);
@@ -47,6 +49,7 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
     search,
     documentIds: docs.documentIds,
     knowledgeBaseIds: docs.knowledgeBaseIds,
+    agentId: sahuAgent?.id ?? null,
   };
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -128,6 +131,11 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
           <Menu className="size-5" aria-hidden />
         </button>
         <h1 className="min-w-0 flex-1 truncate px-1 text-sm font-medium text-muted">{currentTitle ?? "New chat"}</h1>
+        {sahuAgent && (
+          <Link href="/agents" title={sahuAgent.description || sahuAgent.name} className="max-w-[40%] truncate rounded-full bg-primary/15 px-2 py-0.5 text-xs text-ink ring-1 ring-primary/30">
+            {sahuAgent.emoji} {sahuAgent.name}
+          </Link>
+        )}
         <span className="rounded-full px-2 py-0.5 text-xs text-muted ring-1 ring-white/10">{deepThink ? "🧠 Deep" : "⚡ Fast"}</span>
         <Link href="/chat" aria-label="New chat" className="rounded-lg p-2 text-muted hover:text-ink md:hidden">
           <Plus className="size-5" aria-hidden />
@@ -144,7 +152,11 @@ export function ChatApp({ conversationId, initialMessages, title }: Props) {
       >
         <div className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6">
           {chat.messages.length === 0 ? (
-            <EmptyState name={shell.user.name} onPick={(s) => chat.send(s, opts)} />
+            sahuAgent ? (
+              <AgentEmptyState agent={sahuAgent} onPick={(s) => chat.send(s, opts)} />
+            ) : (
+              <EmptyState name={shell.user.name} onPick={(s) => chat.send(s, opts)} />
+            )
           ) : (
             chat.messages.map((m, i) => (
               <Message
@@ -257,6 +269,35 @@ function EmptyState({ name, onPick }: { name: string; onPick: (s: string) => voi
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+function AgentEmptyState({ agent, onPick }: { agent: AgentInfo; onPick: (s: string) => void }) {
+  return (
+    <div className="flex flex-col items-center gap-4 pt-[10vh] text-center">
+      <span aria-hidden className="grid size-16 place-items-center rounded-3xl bg-primary/15 text-4xl ring-1 ring-primary/30">
+        {agent.emoji}
+      </span>
+      <div>
+        <h2 className="text-2xl font-semibold">{agent.name}</h2>
+        {agent.description && <p className="mt-1 max-w-md text-muted">{agent.description}</p>}
+        <p className="mt-1 text-xs text-muted">A custom Sahu Agent{agent.mine ? " you made" : ""}.</p>
+      </div>
+      {agent.starters.length > 0 && (
+        <div className="grid w-full gap-2 sm:grid-cols-2">
+          {agent.starters.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onPick(s)}
+              className="rounded-2xl border border-white/10 bg-panel px-4 py-3 text-left text-sm text-muted transition-colors hover:border-primary/40 hover:text-ink"
+            >
+              {s}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

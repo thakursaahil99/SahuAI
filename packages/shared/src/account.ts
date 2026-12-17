@@ -16,6 +16,8 @@ export interface AccountSettings {
   memory: boolean;
   /** Opt-in: 👍/👎 data may be used to fine-tune future Sahu models (§8.4). */
   trainingConsent: boolean;
+  /** Opt-in (Phase 16): Sahu notices lasting facts in chats and saves them by itself (shown here, editable). */
+  autoMemory: boolean;
 }
 
 export const DEFAULT_SETTINGS: AccountSettings = {
@@ -23,6 +25,7 @@ export const DEFAULT_SETTINGS: AccountSettings = {
   searchMode: "auto",
   memory: true,
   trainingConsent: false,
+  autoMemory: false,
 };
 
 export const updateAccountSchema = z
@@ -34,6 +37,7 @@ export const updateAccountSchema = z
         searchMode: z.enum(["auto", "on", "off"]),
         memory: z.boolean(),
         trainingConsent: z.boolean(),
+        autoMemory: z.boolean(),
       })
       .partial()
       .strict()
@@ -57,5 +61,9 @@ export const addMemorySchema = z.object({
 export interface MemoryItem {
   id: string;
   content: string;
+  /** "auto" = saved by background memory (Phase 16). */
+  source: "manual" | "auto";
   createdAt: string;
 }
+
+export const updateMemorySchema = addMemorySchema;

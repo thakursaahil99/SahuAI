@@ -11,6 +11,7 @@ export function resolveSettings(stored: User["settings"] | null | undefined): Ac
     searchMode: stored?.searchMode ?? DEFAULT_SETTINGS.searchMode,
     memory: stored?.memory ?? DEFAULT_SETTINGS.memory,
     trainingConsent: stored?.trainingConsent ?? DEFAULT_SETTINGS.trainingConsent,
+    autoMemory: stored?.autoMemory ?? DEFAULT_SETTINGS.autoMemory,
   };
 }
 
@@ -81,7 +82,7 @@ export async function exportAccount(db: Db, userId: string) {
           createdAt: m.createdAt.toISOString(),
         })),
     })),
-    memories: memories.map((m) => ({ id: m.id, content: m.content, createdAt: m.createdAt.toISOString() })),
+    memories: memories.map((m) => ({ id: m.id, content: m.content, source: m.source, createdAt: m.createdAt.toISOString() })),
     usageDaily: usage.map((u) => ({ date: u.date, messages: u.messages, tokens: u.tokens })),
   };
 }

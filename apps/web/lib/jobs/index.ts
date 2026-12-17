@@ -8,6 +8,7 @@ import { notifyUser } from "@/lib/notify";
 import { runDeepResearch, type ResearchProgress } from "@/lib/research/deep";
 import { getWebSearchDeps } from "@/lib/search";
 import { runWebSearch } from "@/lib/search/pipeline";
+import { runScheduledPrompt } from "@/lib/schedules/run";
 import { JobRunner, type JobHandler } from "./runner";
 
 /** Deep Research job: input { question } → result { title, markdown, sources, … }. */
@@ -43,9 +44,39 @@ const research: JobHandler = async (job, ctx) => {
   return report as unknown as Record<string, unknown>;
 };
 
+/** ⏰ Scheduled task run (Phase 16): input { scheduleId, prompt, search, timeZone } → { title, markdown, sources }. */
+const scheduled: JobHandler = async (job, ctx) => {
+  const env = getEnv();
+  const web = getWebSearchDeps();
+  const { choice } = await getModelSetup(ctx.db);
+  const timeZone = String(job.input.timeZone ?? env.APP_TIMEZONE);
+  await ctx.progress({ step: job.input.search && web ? "searching" : "writing" });
+  const out = await runScheduledPrompt(
+    { title: job.title, prompt: String(job.input.prompt ?? ""), search: Boolean(job.input.search) },
+    {
+      provider: getLLMProvider(),
+      queue: getGenerationQueue(),
+      model: choice.main,
+      timeZone,
+      search: web ? (q, signal) => runWebSearch(q, q, web, signal, () => {}) : null,
+    },
+    ctx.signal,
+  );
+  return out as unknown as Record<string, unknown>;
+};
+
 async function onFinished(job: Job, outcome: "done" | "failed") {
-  if (job.kind !== "research") return;
   const db = getDb();
+  if (job.kind === "scheduled") {
+    const text = String(job.result?.markdown ?? "").replace(/[#*_>`\[\]]/g, "").replace(/\s+/g, " ").trim();
+    await notifyUser(db, job.userId, {
+      title: outcome === "done" ? `⏰ ${job.title}` : `⏰ ${job.title} — couldn't run`,
+      body: outcome === "done" ? text.slice(0, 180) : (job.error ?? "Something went wrong"),
+      url: `/tasks/runs/${job.id}`,
+    });
+    return;
+  }
+  if (job.kind !== "research") return;
   if (outcome === "done") {
     const sources = Array.isArray(job.result?.sources) ? job.result.sources.length : 0;
     await notifyUser(db, job.userId, {
@@ -61,7 +92,7 @@ async function onFinished(job: Job, outcome: "done" | "failed") {
 const g = globalThis as unknown as { __sahuJobs?: JobRunner };
 
 /** Extra handlers registered by later phases (scheduled tasks…). */
-export const JOB_HANDLERS: Record<string, JobHandler> = { research };
+export const JOB_HANDLERS: Record<string, JobHandler> = { research, scheduled };
 
 export function getJobRunner(): JobRunner {
   g.__sahuJobs ??= new JobRunner({

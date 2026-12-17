@@ -31,6 +31,8 @@ export async function buildAgentDeps(
   web: WebSearchDeps | null,
   /** Ready documents of this turn (this chat + picked ones). */
   turnDocs: { id: string; filename: string }[] = [],
+  /** A custom Sahu Agent's allowed tools (Phase 16); undefined = all available. */
+  allowedTools?: string[],
 ): Promise<NonNullable<RunChatDeps["agent"]>> {
   const env = getEnv();
   const pythonDocs = turnDocs.filter((d) => PYTHON_READABLE.test(d.filename)).slice(0, 10);
@@ -77,7 +79,7 @@ export async function buildAgentDeps(
 
   const cap = user.role === "admin" ? null : env.AGENT_TOOL_CALLS_PER_DAY;
   return {
-    tools: availableTools(toolDeps),
+    tools: availableTools(toolDeps).filter((t) => !allowedTools || allowedTools.includes(t.name)),
     toolDeps,
     maxSteps: env.AGENT_MAX_STEPS,
     budgetMs: env.AGENT_BUDGET_SECONDS * 1000,

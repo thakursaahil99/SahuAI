@@ -26,7 +26,7 @@ describe("account service (real Postgres via PGlite)", () => {
   afterAll(async () => close());
 
   it("fills settings defaults and merges partial updates", async () => {
-    expect(resolveSettings({})).toEqual({ theme: "dark", searchMode: "auto", memory: true, trainingConsent: false });
+    expect(resolveSettings({})).toEqual({ theme: "dark", searchMode: "auto", memory: true, trainingConsent: false, autoMemory: false });
     await updateAccount(db, asha, { settings: { theme: "amoled" } });
     const u = await updateAccount(db, asha, { name: "Asha Rani", settings: { memory: false } });
     expect(u?.name).toBe("Asha Rani");

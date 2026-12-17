@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { CanvasProvider } from "@/components/canvas/canvas-context";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { ConversationListItem, PublicUser, VoiceFeatures } from "@sahu/shared";
 import { SessionHint } from "@/components/home/session-resume";
@@ -115,7 +116,9 @@ export function ChatShell({
             </div>
           </div>
         )}
-        <div className="min-w-0 flex-1">{children}</div>
+        <div className="min-w-0 flex-1">
+          <CanvasProvider>{children}</CanvasProvider>
+        </div>
       </div>
     </Ctx.Provider>
   );

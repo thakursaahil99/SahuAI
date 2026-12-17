@@ -21,7 +21,7 @@ const ITEMS: Item[] = [
   { href: "/", label: "nav.home", icon: House },
   { href: "/chat", label: "nav.chats", icon: MessagesSquare },
   { href: "/voice", label: "nav.voice", icon: Mic, soon: "nav.voiceSoon", center: true },
-  { href: "/agents", label: "nav.agents", icon: Bot, soon: "nav.agentsSoon" },
+  { href: "/agents", label: "nav.agents", icon: Bot },
   { href: "/settings", label: "nav.profile", icon: UserRound },
 ];
 

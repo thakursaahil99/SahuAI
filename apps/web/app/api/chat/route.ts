@@ -23,6 +23,7 @@ import { createResearch } from "@/lib/search/research";
 import { settingsDefaults } from "@/lib/admin/guard";
 import { getAppSettings } from "@/lib/admin/settings";
 import { prepareMemories } from "@/lib/memory/turn";
+import { extractAndSaveMemories, looksPersonal } from "@/lib/memory/auto";
 import { getUserConcurrency } from "@/lib/ratelimit";
 import { attachDocumentsToConversation, documentsForTurn } from "@/lib/rag/repo";
 import { pageHints, retrievalQuery, retrievePassages } from "@/lib/rag/retrieve";
@@ -31,6 +32,7 @@ import { effectiveContext } from "@/lib/llm/registry";
 import { routeModel } from "@/lib/llm/router";
 import { getEmbedder } from "@/lib/search";
 import { buildAgentDeps } from "@/lib/agent/server";
+import { agentPersonaPrompt, getUsableAgent } from "@/lib/agents/repo";
 import { parseImageDataUrl, pickVisionModel } from "@/lib/vision/images";
 
 export const runtime = "nodejs";
@@ -92,8 +94,25 @@ export async function POST(req: NextRequest) {
       return jsonError(400, "Photo questions need a vision model on this server. Ask the admin to run: ollama pull qwen3-vl:2b");
     }
 
+    // 🤖 Custom Sahu Agent (Phase 16): a new chat may start with one; the chat keeps it. A deleted or
+    // un-shared agent turns an old chat back into plain Sahu.
+    const agentRow = conversation
+      ? conversation.agentId
+        ? await getUsableAgent(db, user.id, conversation.agentId)
+        : null
+      : input.agentId
+        ? await getUsableAgent(db, user.id, input.agentId)
+        : null;
+    if (!conversation && input.agentId && !agentRow) {
+      return jsonError(404, "This agent isn't available any more (it was deleted or its share link was turned off).");
+    }
+
     const isNew = !conversation;
-    conversation ??= await createConversation(db, user.id, { title: fallbackTitle(input.message), model: choice.main });
+    conversation ??= await createConversation(db, user.id, {
+      title: agentRow ? `${agentRow.emoji} ${fallbackTitle(input.message)}` : fallbackTitle(input.message),
+      model: choice.main,
+      agentId: agentRow?.id ?? null,
+    });
 
     // ── save / rewind the user message ──
     let userMessage;
@@ -121,7 +140,11 @@ export async function POST(req: NextRequest) {
       .map((m) => ({ role: m.role === "assistant" ? ("assistant" as const) : ("user" as const), content: m.content }));
 
     // ── saved facts (Phase 6): store a "yaad rakhna …" request, load all for the prompt ──
-    const memories = await prepareMemories(db, user, input.action === "regenerate" ? null : userMessage.content);
+    const memories = await prepareMemories(db, user, input.action === "regenerate" ? null : userMessage.content, {
+      embedder: getEmbedder(),
+      query: userMessage.content,
+      signal: AbortSignal.timeout(8000),
+    });
 
     const conversationId = conversation.id;
     const assistantMessageId = crypto.randomUUID();
@@ -129,10 +152,12 @@ export async function POST(req: NextRequest) {
     // ── documents (Phase 4): files uploaded before this chat existed get attached to it now;
     // then everything this turn may read = picked + chat-attached + picked knowledge bases (own, ready). ──
     await attachDocumentsToConversation(db, user.id, conversationId, input.documentIds);
+    // The agent's knowledge base is searched only in its owner's chats (others can't read the owner's files).
+    const agentKb = agentRow?.knowledgeBaseId && agentRow.ownerId === user.id ? [agentRow.knowledgeBaseId] : [];
     const turnDocs = await documentsForTurn(db, user.id, {
       conversationId,
       documentIds: input.documentIds,
-      knowledgeBaseIds: input.knowledgeBaseIds,
+      knowledgeBaseIds: [...new Set([...input.knowledgeBaseIds, ...agentKb])],
     });
     const previousUserMessage = [...history].reverse().find((m) => m.role === "user")?.content;
 
@@ -143,7 +168,9 @@ export async function POST(req: NextRequest) {
 
     // 🤖 Agent mode only when the model can call tools (else the turn runs as normal chat).
     // Photo turns go to the vision model as a normal answer (no tools).
-    const useAgent = input.agent && capabilities.features.tools.available && !seeing;
+    // An agent with tools always works in agent mode, with only its tools.
+    const agentTools = agentRow?.tools ?? [];
+    const useAgent = (input.agent || agentTools.length > 0) && capabilities.features.tools.available && !seeing;
 
     // Easy messages may go to the fast model; documents, forced search, code and Deep think stay on the main one.
     const installed = capabilities.installedModels;
@@ -182,6 +209,7 @@ export async function POST(req: NextRequest) {
         memories,
         documentIds: turnDocs.ready.map((d) => d.id),
         images: seeing ? turnImages : undefined,
+        persona: agentRow ? agentPersonaPrompt(agentRow) : undefined,
       },
       {
         provider,
@@ -204,7 +232,7 @@ export async function POST(req: NextRequest) {
             signal,
           ),
         // 🌐 off also turns off the web tools.
-        agent: useAgent ? await buildAgentDeps(db, user, webDeps, turnDocs.ready) : undefined,
+        agent: useAgent ? await buildAgentDeps(db, user, webDeps, turnDocs.ready, agentTools.length ? agentTools : undefined) : undefined,
         research: webDeps
           ? createResearch({
               web: webDeps,
@@ -234,6 +262,10 @@ export async function POST(req: NextRequest) {
             });
           }
           await addDailyTokens(db, user.id, today, r.tokensIn + r.tokensOut);
+          // 🧠 Background memory (Phase 16): opt-in, and only when the message is about the user.
+          if (r.outcome === "done" && input.action !== "regenerate" && user.settings?.memory !== false && user.settings?.autoMemory === true && looksPersonal(userMessage.content)) {
+            void extractAndSaveMemories(db, { provider, queue, model: helperModel, embedder: getEmbedder() }, user.id, userMessage.content);
+          }
         },
         onTitle: async (title) => {
           await renameConversation(db, user.id, conversationId, title);

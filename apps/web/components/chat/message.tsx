@@ -2,6 +2,7 @@
 
 import { Pencil, RotateCcw, Square, ThumbsDown, ThumbsUp } from "lucide-react";
 import { MessagePhotos } from "./photos";
+import { OpenInCanvasButton } from "@/components/canvas/open-button";
 import { useState } from "react";
 import { MAX_MESSAGE_CHARS, type Feedback } from "@sahu/shared";
 import { SahuOrb, type OrbState } from "@/components/orb/sahu-orb";
@@ -147,6 +148,7 @@ function AssistantMessage({ message, canRegenerate, busy, onRegenerate, onFeedba
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {message.content && <CopyButton text={message.content} />}
             {canSpeak && message.content && <SpeakButton text={message.content} />}
+            {message.content && <OpenInCanvasButton text={message.content} />}
             {message.serverId && message.content && (
               <>
                 <FeedbackButton active={message.feedback === 1} label="Good answer" onClick={() => onFeedback(1)}>

@@ -730,6 +730,36 @@ On this PC (GTX 1050 Ti, 4 GB) it stays hidden, and `/images` returns 404.
 
 Tests: `pnpm --filter @sahu/web test lib/vision`.
 
+### 5.13 🧠 Memory · ✍️ Canvas · 🤖 Sahu Agents · ⏰ Scheduled tasks (Phase 16)
+
+**Long-term memory (with consent).** Settings → Memory lists every saved fact: edit ✏️, delete, or *Forget everything*.
+Facts come from "yaad rakhna …" messages, from Settings, and — only if you turn on **Auto-memory** (off by default) —
+from your chats: after an answer, if your message talks about yourself ("I'm a teacher in Shimla"), a small model call
+pulls out at most 2 lasting facts. Health, money, religion, caste, politics, sexuality and passwords/ID numbers are
+refused (prompt + word filter + the existing number masking), near-duplicates are skipped, and auto facts carry an
+**auto** badge. Each fact gets a `nomic-embed-text` vector; with more than 8 facts only the ones closest to the new message
+(plus the newest) go into the prompt, so memory doesn't eat the 4k context.
+
+**Canvas.** Under any answer or code block press **Canvas**: it opens in a resizable right panel (a full-screen sheet on
+phones; `/canvas` lists them all). Edit it yourself (Ctrl+S saves a version) or ask Sahu ("isko formal bana do");
+select text for **Explain · Rewrite · Translate · Shorten · Fix**. Every save is a version: a slider goes back in
+history, **Changes** shows a line diff, **Restore** brings an old one back. HTML canvases get a **live preview** in an
+iframe with `sandbox="allow-scripts"` (no same-origin, no forms/popups) and a CSP that blocks all network access.
+A whole-canvas AI edit takes up to 6000 characters (select a part of bigger ones). AI edits count as chat messages.
+
+**Sahu Agents** (`/agents`, the Agents tab): your own assistants — name, emoji, instructions, allowed tools (agent mode
+with only those tools), one of your knowledge bases, up to 4 starter prompts. Three examples to start from (Hotel Kitchen
+Manager, Exam Tutor, Legal Notice Drafter). **Share** makes a link (`/agents/s/…`) any logged-in user can open to chat
+with it; they never see the instructions or your files (the knowledge base is only used in your own chats), and
+**Stop sharing** kills the link. The creator's instructions are fenced in the system prompt and can't override safety rules.
+
+**Scheduled tasks** (`/tasks`): "Har subah 8 baje meri news summary bhejo" — the time and days are filled in from the
+sentence (Hinglish/Hindi/English). At the time, in your time zone, Sahu runs it on the job queue (optionally with a web
+search first) and you get a 🔔 notification + Web Push with a link to the result. A server that was off runs a missed
+task once (not once per missed day); a task is never run twice. Up to 10 tasks per user; **Run now** to try one.
+
+Tests: `pnpm --filter @sahu/web test lib/memory lib/canvas lib/agents lib/schedules`.
+
 ---
 
 ## 6. GPU (optional)
@@ -855,5 +885,6 @@ LICENSES.md            the license of every dependency
 | 12 | Agent mode + tools + Python sandbox | ✅ agent loop + 9 tools + step list + tool log/daily cap; 🐍 Pyodide sandbox in a locked-down process (live-checked 2026-12-17: calculator, search → read → cited answer, CSV → average + chart) |
 | 13 | Deep Research, background jobs, notifications | ✅ planner → per-question search + cited sections → summary with disagreements; Postgres job queue; 🔔 in-app + Web Push; .md download + print-to-PDF |
 | 14 | Vision + (GPU-only) image generation | 🧪 📷 photo upload → vision model (shrink, type check, saved with the message, bill/OCR prompt), 🎨 image service + /images hidden without GPU ✅ (tests) · live photo test needs `ollama pull qwen3-vl:2b` |
-| 16–18 | Memory/canvas/agents, MCP, DPO… | |
+| 16 | Long-term memory + Canvas + Sahu Agents + scheduled tasks | ✅ editable memory with opt-in auto-memory + embedding recall; canvas with versions, diff, sandboxed HTML preview, selection actions; agents with tools/KB/starters + share links; scheduled tasks on the job queue with notifications (tests) |
+| 17–18 | MCP, on-device mode, DPO loop, evals, guardrails | |
 | 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

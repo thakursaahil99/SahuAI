@@ -4,11 +4,18 @@ import { ChatApp } from "@/components/chat/chat-app";
 import { getCurrentUser, isAuthConfigured } from "@/lib/auth/session";
 import { getConversation, listMessages, toStoredMessage } from "@/lib/conversations/repo";
 import { getDb } from "@/lib/db/client";
+import { getUsableAgent, toAgentInfo } from "@/lib/agents/repo";
 
 export const dynamic = "force-dynamic";
 
 /** /chat = new chat, /chat/<uuid> = saved chat. One route so a new chat can take its URL without remounting. */
-export default async function ChatPage({ params }: { params: Promise<{ id?: string[] }> }) {
+export default async function ChatPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id?: string[] }>;
+  searchParams: Promise<{ agent?: string }>;
+}) {
   if (!isAuthConfigured()) return null; // layout shows the setup screen
 
   const { id: parts } = await params;
@@ -23,12 +30,30 @@ export default async function ChatPage({ params }: { params: Promise<{ id?: stri
     redirect(`/api/auth/refresh?next=${encodeURIComponent(here)}`);
   }
 
-  if (!id) return <ChatApp key="new" conversationId={null} initialMessages={[]} />;
-
   const db = getDb();
+  if (!id) {
+    // /chat?agent=<id>: a new chat with a custom Sahu Agent (own or shared).
+    const { agent: agentId } = await searchParams;
+    const agent = agentId && z.uuid().safeParse(agentId).success ? await getUsableAgent(db, user.id, agentId) : null;
+    return (
+      <ChatApp key={agent ? `new-${agent.id}` : "new"} conversationId={null} initialMessages={[]} agent={agent ? toAgentInfo(agent, user.id) : null} />
+    );
+  }
+
   const conversation = await getConversation(db, user.id, id);
   if (!conversation) notFound(); // also when it belongs to someone else
-  const messages = (await listMessages(db, user.id, id)).map(toStoredMessage);
+  const [messages, agent] = await Promise.all([
+    listMessages(db, user.id, id).then((rows) => rows.map(toStoredMessage)),
+    conversation.agentId ? getUsableAgent(db, user.id, conversation.agentId) : null,
+  ]);
 
-  return <ChatApp key={id} conversationId={id} initialMessages={messages} title={conversation.title} />;
+  return (
+    <ChatApp
+      key={id}
+      conversationId={id}
+      initialMessages={messages}
+      title={conversation.title}
+      agent={agent ? toAgentInfo(agent, user.id) : null}
+    />
+  );
 }
