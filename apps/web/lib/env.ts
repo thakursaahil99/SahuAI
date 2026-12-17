@@ -15,6 +15,12 @@ const envSchema = z.object({
   DATABASE_URL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
   OLLAMA_URL: z.url().default("http://localhost:11434"),
   OLLAMA_CHAT_MODEL: z.string().min(1).default("qwen3:4b"),
+  /**
+   * Optional small model for easy messages, titles and the search check (Phase 11 router),
+   * e.g. qwen3:1.7b. Empty = the main model does everything.
+   * (OLLAMA_CHAT_MODEL_LITE is different: the main model of the Docker cpu-lite profile.)
+   */
+  OLLAMA_FAST_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
   OLLAMA_EMBED_MODEL: z.string().min(1).default("nomic-embed-text"),
   /** Keep the (small) embedding model on the CPU so a small GPU's memory goes to the chat model. */
   OLLAMA_EMBED_ON_CPU: z.preprocess(emptyAsUndefined, z.enum(["true", "false"]).default("true")).transform((v) => v === "true"),

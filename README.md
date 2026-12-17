@@ -418,6 +418,7 @@ Open **http://localhost:3000/admin** as an admin (the first account is the admin
 |---|---|
 | **Overview** | Totals (users, chats, messages, documents), messages per day and active users per day (last 14 days), average answer time and tokens/sec over 7 days, 👍/👎 counts, database size, live system status (Ollama models, SearXNG, database) |
 | **Overview → Server settings** | Sign-ups **Open / Invite only / Closed**, and messages per user per day. Saved in the `app_settings` table and applied immediately, no restart. When nothing is saved, `SIGNUP_MODE` / `CHAT_DAILY_LIMIT` from `.env` apply |
+| **Overview → Models** | Main + fast model (only installed ones, active from the next message), this server's GPU/RAM/CPU and which features work here — see §5.9 |
 | **Users** | Everyone with their chats, messages, last active day and training opt-in. **Make admin / remove admin** (the last admin can never be removed). **Reset password**: the server creates a random temporary password, shows it to you once, and logs the user out everywhere. There is no email API, so you hand it over yourself |
 | **Feedback** | Every 👍/👎 answer with the question that was asked. **Export as training data** downloads a JSONL file in the same `{"messages":[…]}` format as `training/data/*.jsonl` |
 | **Invites** | Create single-use codes (`SAHU-XXXX-XXXX`, 1–20 at a time, expiring after 1–90 days or never), copy them, delete unused ones. Used codes stay as a record of who joined with which code |
@@ -542,10 +543,84 @@ CPU): English and Hindi sentences came back correctly; a sentence mixing Hindi a
 |---|---|
 | `lib/voice/stt.ts` | whisper.cpp `/inference` client, language detection, Urdu → Hindi retry |
 | `lib/voice/tts.ts`, `text.ts`, `wav.ts` | Markdown → speakable text, Hindi/English split, Piper calls, WAV join/resample |
-| `app/api/voice/stt`, `app/api/voice/tts` | Login-only APIs with size, length and rate limits (60 / 10 min each) |
+| `app/api/voice/stt`, `app/api/voice/tts` | Login-only APIs with size, length and rate limits per user (STT 60 / 10 min, TTS 400 / 10 min) |
 | `components/chat/voice.tsx` | 🎤 `MicButton` (record → 16 kHz WAV) and 🔊 `SpeakButton` |
 | `infra/piper/` | Tiny HTTP wrapper around the Piper binary (warm process per voice) + Dockerfile |
 | `infra/whisper/` | whisper.cpp image + model download script |
+
+#### 📞 Voice call mode (Phase 15)
+
+Talk to Sahu hands-free, like a phone call, and **interrupt it by talking over it** (barge-in). The 📞 button
+appears in the composer when **both** `WHISPER_URL` and `PIPER_URL` are set. Same servers as above, nothing new to
+install.
+
+How it works (all in the browser + our own servers):
+1. The mic stays open (with the browser's echo cancellation). A small **voice activity detector** in the page
+   (`lib/voice/vad.ts`, energy + adaptive noise floor, no model download) notices when you start talking and when
+   you've finished (~0.9 s of silence).
+2. That utterance goes to whisper (`/api/voice/stt`) → the text is sent as a normal chat message in the **same
+   conversation**, so the call also leaves a written transcript, and web search, documents and the model router all work as usual.
+3. While the answer streams, it is cut into sentences (`lib/voice/sentences.ts`; code blocks are skipped) and each
+   sentence goes to Piper as soon as it's complete. Sahu starts talking after the first sentence, not after the
+   whole answer.
+4. **Barge-in:** while Sahu thinks or talks, the detector keeps listening in a stricter mode (louder + longer
+   speech needed, so the speaker's echo or a cough doesn't count). Real speech stops the audio at once, cancels
+   the answer on the server (it's saved as "stopped"), and your new sentence is handled.
+
+Controls: 🎙 mute/unmute, 🔴 end call (or `Esc`). Ending the call doesn't stop an answer that is still being
+written: it finishes in the chat. Audio is never stored.
+
+**Phase 15 acceptance check (manual):** voice set up as above, open a chat on `https://` or `localhost`.
+1. 📞 → allow the mic → "Listening" → say "मुझे तीन अच्छी आदतें बताओ" → "Understanding…" → "Thinking…" → Sahu
+   answers out loud, sentence by sentence, and the question + answer appear in the chat
+2. While it's talking, say "रुको, सिर्फ़ एक बताओ" → it stops within about half a second and answers the new request
+3. Mute → talking does nothing → unmute → works again · End → the mic light turns off
+
+**Limits, honestly:** on a CPU server each turn waits for whisper (~10 s for 5 s of speech) and the model (often
+30 s+ with `qwen3:4b`), so it feels like a walkie-talkie rather than a phone call. A GPU makes it far snappier.
+Hindi replies are spoken by the device's own Hindi voice until a Hindi Piper voice is configured (see the ⚠️ above).
+Echo cancellation works best with headphones; on loud speakers Sahu may occasionally interrupt itself.
+
+Automated version: `pnpm --filter @sahu/web test lib/voice` (detector on synthetic speech/noise/echo, 48 → 16 kHz
+downsampling, sentence splitting with Hindi `।`, decimals, code fences split across chunks). The detector was also run
+on real Piper speech: one 6.4 s request stayed one utterance across its sentence pauses, a 1.6 s pause split it in
+two, and quiet echo (−30 dB) never triggered it.
+
+| File | What it does |
+|---|---|
+| `components/chat/voice-call.tsx` | 📞 button + call screen; the call loop (mic tap, STT, streaming TTS queue, barge-in) |
+| `lib/voice/vad.ts` | Speech detector (normal / barge-in modes) + downsampling |
+| `lib/voice/sentences.ts` | Streaming answer → speakable sentences |
+
+### 5.9 Models: registry, router, capability flags (Phase 11)
+
+Models are **config, not code**. [`lib/llm/registry.ts`](apps/web/lib/llm/registry.ts) lists the models we know
+(Ollama tag, context length, what each can do: chat / tools / thinking / vision / embedding, size, license). A tag that
+isn't listed still works, with safe defaults (chat only, 8K context). Upgrading to a newer open model is one entry there
+(or just its tag in `.env` or /admin), then the eval, then switching the default.
+
+**Two models, one router** ([`lib/llm/router.ts`](apps/web/lib/llm/router.ts)):
+
+| Message | Model |
+|---|---|
+| Short and easy ("hi", "capital of Rajasthan?") + chat titles + "does this need a search?" | `OLLAMA_FAST_MODEL`, if one is set **and installed** |
+| Everything else: long or technical questions, code, maths, attached documents, 🌐 forced search, 🧠 Deep think | `OLLAMA_CHAT_MODEL` (main) |
+
+With no fast model (the default) the main model does everything, exactly as before. Example for a small GPU:
+`ollama pull qwen3:1.7b` and `OLLAMA_FAST_MODEL=qwen3:1.7b` (about 1.4 GB more download; a smaller model answers short messages faster).
+
+**Switch models without a restart:** /admin → Overview → **Models**. Pick the main and the fast model from the models
+Ollama has installed; the choice is saved in `app_settings` and used from the next message. A model that isn't installed
+can't be picked (and a saved one that gets removed is ignored, so chat keeps working). **Reset to .env defaults** clears it.
+
+**Capability flags** ([`lib/llm/capabilities.ts`](apps/web/lib/llm/capabilities.ts)): the server checks its GPU
+(`nvidia-smi`), RAM, CPU and installed models (cached for a minute, so a fresh `ollama pull` shows up without a restart)
+and turns features on only when they can work. Anything that can't run here says **"Not available on this server"** with
+the reason (e.g. image generation: "Needs a GPU with 8 GB+"). Admins see the full list in /admin; the app reads the flags
+from `GET /api/capabilities` (login required, no hardware details).
+
+Tests: `pnpm --filter @sahu/web test lib/llm/phase11` (registry, routing rules, admin overrides, nvidia-smi parsing,
+feature flags).
 
 ---
 
@@ -668,4 +743,6 @@ LICENSES.md            the license of every dependency
 | 8 | Admin dashboard | ✅ live-checked 2026-12-12: admin overview, non-admin → 404, consistent DB backup download (`/admin`) |
 | 9 | `sahu-nano` from scratch | 🧪 model code, own tokenizer + training notebook, CPU server ✅ (syntax-checked; not run yet) · Colab training run pending |
 | 10 | Deployment (PC / Oracle Free / HF Space) | 🟡 PC + free Cloudflare quick tunnel live-checked 2026-12-12 (`share-sahu.cmd`): public https signup, login, chat (107 s answer streamed fine), Secure cookies. Oracle Free VM / HF Space still to do |
-| 11–18 | Agents, research, vision, MCP, DPO… | |
+| 11 | Model registry, router, capability flags | ✅ registry + fast/main router + /admin model switch + feature flags (§5.9), 2026-12-17 |
+| 12–18 | Agents, research, vision, MCP, DPO… | |
+| 15 | Real-time voice call + barge-in | 🧪 call screen, in-browser speech detector, sentence-by-sentence TTS, barge-in cancels the answer ✅ (tests; detector checked on real speech) · live browser call pending (needs whisper + Piper running next to the app) |

@@ -17,6 +17,7 @@ import { apiFetch, errorMessage } from "@/components/chat/api-fetch";
 import { CopyButton } from "@/components/chat/copy-button";
 import { ChartView } from "@/components/genui/chart";
 import { relativeTime } from "@/lib/time";
+import { ModelSettings } from "./model-settings";
 
 type Tab = "overview" | "users" | "feedback" | "invites";
 const TABS: { id: Tab; label: string }[] = [
@@ -185,6 +186,8 @@ function OverviewTab({ initial, notify }: { initial: AdminOverview; notify: Noti
           </p>
         </div>
       </div>
+
+      <ModelSettings notify={notify} />
     </div>
   );
 }

@@ -16,7 +16,7 @@ import {
 import { getDb } from "@/lib/db/client";
 import { getEnv } from "@/lib/env";
 import { jsonError, parseBody, rejectCrossSite, requireUser, serverError } from "@/lib/http/api";
-import { getGenerationQueue, getLLMProvider, isFineTunedModel } from "@/lib/llm";
+import { getGenerationQueue, getLLMProvider, getModelSetup, isFineTunedModel } from "@/lib/llm";
 import { formatPromptDate } from "@/lib/llm/system-prompt";
 import { getWebSearchDeps } from "@/lib/search";
 import { createResearch } from "@/lib/search/research";
@@ -27,6 +27,8 @@ import { getUserConcurrency } from "@/lib/ratelimit";
 import { attachDocumentsToConversation, documentsForTurn } from "@/lib/rag/repo";
 import { pageHints, retrievalQuery, retrievePassages } from "@/lib/rag/retrieve";
 import { registerGeneration, unregisterGeneration } from "@/lib/chat/active";
+import { effectiveContext } from "@/lib/llm/registry";
+import { routeModel } from "@/lib/llm/router";
 import { getEmbedder } from "@/lib/search";
 
 export const runtime = "nodejs";
@@ -75,8 +77,11 @@ export async function POST(req: NextRequest) {
       return jsonError(429, `You've used today's ${chatDailyLimit} messages 🙏 — see you tomorrow! (The limit resets at midnight.)`);
     }
 
+    // ── which models (Phase 11): .env or /admin choice, installed only ──
+    const { choice, capabilities } = await getModelSetup(db);
+
     const isNew = !conversation;
-    conversation ??= await createConversation(db, user.id, { title: fallbackTitle(input.message), model: env.OLLAMA_CHAT_MODEL });
+    conversation ??= await createConversation(db, user.id, { title: fallbackTitle(input.message), model: choice.main });
 
     // ── save / rewind the user message ──
     let userMessage;
@@ -115,6 +120,21 @@ export async function POST(req: NextRequest) {
     const abort = new AbortController();
     registerGeneration(assistantMessageId, user.id, abort);
 
+    // Easy messages may go to the fast model; documents, forced search, code and Deep think stay on the main one.
+    const installed = capabilities.installedModels;
+    const routed = routeModel(
+      {
+        purpose: "answer",
+        message: userMessage.content,
+        deepThink: input.deepThink,
+        hasDocuments: turnDocs.ready.length > 0,
+        forcedSearch: input.search === "on",
+      },
+      choice,
+      installed,
+    );
+    const helperModel = routeModel({ purpose: "title" }, choice, installed).model;
+
     const provider = getLLMProvider();
     const queue = getGenerationQueue();
     const webDeps = input.search === "off" ? null : getWebSearchDeps();
@@ -136,9 +156,10 @@ export async function POST(req: NextRequest) {
       {
         provider,
         queue,
-        model: env.OLLAMA_CHAT_MODEL,
-        fineTuned: isFineTunedModel(env.OLLAMA_CHAT_MODEL),
-        numCtx: env.OLLAMA_NUM_CTX,
+        model: routed.model,
+        helperModel,
+        fineTuned: isFineTunedModel(routed.model),
+        numCtx: effectiveContext(routed.model, env.OLLAMA_NUM_CTX),
         timeZone: env.APP_TIMEZONE,
         logError: (err) => console.error("[api/chat]", err),
         ragContextTokens: env.RAG_CONTEXT_TOKENS,
@@ -157,7 +178,7 @@ export async function POST(req: NextRequest) {
               web: webDeps,
               provider,
               queue,
-              model: env.OLLAMA_CHAT_MODEL,
+              model: helperModel,
               today: () => formatPromptDate(new Date(), env.APP_TIMEZONE),
             })
           : undefined,

@@ -1,7 +1,11 @@
 import "server-only";
 import { getEnv, trimUrl } from "@/lib/env";
 import { createOllamaProvider } from "./ollama";
+import type { Db } from "@/lib/db/types";
+import { computeFeatures, getServerCapabilities, type ServerCapabilities } from "./capabilities";
+import { getModelOverrides, resolveModelChoice } from "./model-settings";
 import { GenerationQueue } from "./queue";
+import type { ModelChoice } from "./router";
 import { slowFetch } from "./slow-fetch";
 import type { LLMProvider } from "./types";
 
@@ -33,6 +37,32 @@ export function getGenerationQueue(): GenerationQueue {
     g.__sahuQueue = new GenerationQueue(env.LLM_MAX_CONCURRENT, env.LLM_MAX_QUEUE);
   }
   return g.__sahuQueue;
+}
+
+/**
+ * The models to use right now (env + /admin overrides, only installed ones) and what this
+ * server can do. Cheap to call per request: hardware + installed models are cached for 60 s.
+ */
+export async function getModelSetup(db: Db): Promise<{ choice: ModelChoice; capabilities: ServerCapabilities }> {
+  const env = getEnv();
+  const cfg = {
+    ollamaUrl: trimUrl(env.OLLAMA_URL),
+    mainModel: env.OLLAMA_CHAT_MODEL,
+    whisperUrl: env.WHISPER_URL || undefined,
+    piperUrl: env.PIPER_URL || undefined,
+  };
+  const [caps, overrides] = await Promise.all([
+    getServerCapabilities(cfg),
+    getModelOverrides(db).catch(() => ({})), // no DB yet → just .env
+  ]);
+  const choice = resolveModelChoice(
+    { main: env.OLLAMA_CHAT_MODEL, fast: env.OLLAMA_FAST_MODEL ?? null },
+    overrides,
+    caps.installedModels,
+  );
+  const capabilities =
+    choice.main === cfg.mainModel ? caps : { ...caps, features: computeFeatures({ ...cfg, mainModel: choice.main }, caps) };
+  return { choice, capabilities };
 }
 
 /** Our own fine-tuned models are named sahu-*; anything else is a stock base model. */

@@ -22,6 +22,8 @@ export interface RunChatDeps {
   provider: LLMProvider;
   queue: GenerationQueue;
   model: string;
+  /** Model for helper calls (title). Defaults to `model`; the Phase 11 router may pick a smaller one. */
+  helperModel?: string;
   fineTuned: boolean;
   numCtx: number;
   timeZone: string;
@@ -280,7 +282,7 @@ export function createChatStream(
 
         if (turn.wantTitle && !signal.aborted) {
           const title = await generateTitle(
-            { provider: deps.provider, queue: deps.queue, model: deps.model },
+            { provider: deps.provider, queue: deps.queue, model: deps.helperModel ?? deps.model },
             turn.message,
             answer,
             signal,
