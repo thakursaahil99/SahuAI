@@ -149,3 +149,14 @@ describe("wantsInteractiveBlock", () => {
       expect(wantsInteractiveBlock(m), m).toBe(false);
   });
 });
+
+describe("short card prompt", () => {
+  it("sends only the card types a message can use, with one fenced example", async () => {
+    const { interactiveKinds, genUIPromptFor } = await import("./schema");
+    expect(interactiveKinds("chai banane ka tarika batao")).toEqual(["steps"]);
+    expect(interactiveKinds("best places to visit in Jaipur")).toEqual(["places"]);
+    const p = genUIPromptFor(["steps"]);
+    expect(p).toContain("```sahu-ui\n{\"type\":\"steps\"");
+    expect(p.length).toBeLessThan(GENUI_PROMPT.length / 2);
+  });
+});

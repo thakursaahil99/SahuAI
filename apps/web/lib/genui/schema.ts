@@ -148,7 +148,50 @@ const INTERACTIVE_HINT =
   /\b(compare|comparison|vs\.?|versus|difference|differences|better|table|chart|graph|plot|statistics?|stats|data|percent(age)?|steps?|step[- ]by[- ]step|how (to|do|can)|guide|process|procedure|recipe|timeline|history|histor(y|ical)|events?|quiz|flash ?cards?|test me|places?|visit|itinerary|trip|tour|top \d+|list|ranking|tulna|fark|antar|kaise|tarika|tareeka|vidhi|itihas|ghumne|jagah|sawal)\b|तुलना|अंतर|फर्क|कैसे|तरीका|विधि|इतिहास|घूमने|जगह|सूची|तालिका|चार्ट|प्रश्नोत्तरी/i;
 
 export function wantsInteractiveBlock(message: string): boolean {
-  return INTERACTIVE_HINT.test(message);
+  return INTERACTIVE_HINT.test(message) || interactiveKinds(message).length > 0;
+}
+
+export type GenUIKind = "steps" | "comparison" | "table" | "chart" | "timeline" | "quiz" | "places";
+
+const KIND_HINTS: [GenUIKind, RegExp][] = [
+  ["steps", /\b(steps?|step[- ]by[- ]step|how (to|do|can)|guide|process|procedure|recipe|kaise|tarika|tareeka|vidhi)\b|कैसे|तरीका|विधि/i],
+  ["comparison", /\b(compare|comparison|vs\.?|versus|differences?|better|tulna|fark|antar)\b|तुलना|अंतर|फर्क/i],
+  ["table", /\b(table|list|ranking|top \d+)\b|सूची|तालिका/i],
+  ["chart", /\b(chart|graph|plot|statistics?|stats|data|percent(age)?)\b|चार्ट/i],
+  ["timeline", /\b(timeline|history|historical|events?|itihas)\b|इतिहास/i],
+  ["quiz", /\b(quiz|flash ?cards?|test me|sawal)\b|प्रश्नोत्तरी/i],
+  ["places", /\b(places?|visit|itinerary|trip|tour|ghumne|jagah)\b|घूमने|जगह/i],
+];
+
+/** Which card types this message could use (empty = none). */
+export function interactiveKinds(message: string): GenUIKind[] {
+  return KIND_HINTS.filter(([, re]) => re.test(message)).map(([k]) => k);
+}
+
+const KIND_SCHEMA: Record<GenUIKind, string> = {
+  steps: '{"type":"steps","title":"…","items":["…","…"]}',
+  comparison: '{"type":"comparison","items":[{"name":"A","points":["…"],"verdict":"…"},{"name":"B","points":["…"]}]}',
+  table: '{"type":"table","title":"…","columns":["A","B"],"rows":[["x",1],["y",2]]}',
+  chart: '{"type":"chart","chart":"bar","title":"…","labels":["Jan","Feb"],"series":[{"name":"Sales","data":[10,12]}],"unit":"₹"}',
+  timeline: '{"type":"timeline","events":[{"date":"1947","title":"…","detail":"…"}]}',
+  quiz: '{"type":"quiz","cards":[{"q":"…","a":"…"}]}',
+  places: '{"type":"places","items":[{"name":"…","area":"…","note":"…"}]}',
+};
+
+/**
+ * Short card instructions for just the kinds this message may need: every prompt token costs
+ * ~20 ms on a small GPU, and one fenced example is what small models copy correctly.
+ */
+export function genUIPromptFor(kinds: GenUIKind[]): string {
+  const [first, ...rest] = kinds;
+  if (!first) return GENUI_PROMPT;
+  return [
+    "If it clearly helps, answer with a short sentence and then ONE card, written exactly like this (valid JSON, no invented numbers):",
+    "```sahu-ui",
+    KIND_SCHEMA[first],
+    "```",
+    ...(rest.length ? ["Other card types: " + rest.map((k) => KIND_SCHEMA[k]).join(" ")] : []),
+  ].join("\n");
 }
 
 export const GENUI_PROMPT = [

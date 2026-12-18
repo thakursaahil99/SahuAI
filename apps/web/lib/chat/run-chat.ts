@@ -16,7 +16,7 @@ import { formatSourcesForPrompt, type SearchStatus, type WebSearchResult } from 
 import { formatDocumentsForPrompt, type RetrievedPassage } from "@/lib/rag/retrieve";
 import { createThinkFilter } from "@/lib/llm/think-filter";
 import { isLLMError, type LLMMessage, type LLMProvider } from "@/lib/llm/types";
-import { wantsInteractiveBlock } from "@/lib/genui/schema";
+import { interactiveKinds, wantsInteractiveBlock } from "@/lib/genui/schema";
 import { gentleMessage, type ChatGuard } from "@/lib/guard";
 import { detectLang } from "@/lib/lang";
 import { generateTitle } from "./title";
@@ -315,6 +315,7 @@ export function createChatStream(
             userName: turn.userName,
             memories: turn.memories,
             genUI: !turn.voice && wantsInteractiveBlock(turn.message),
+            genUIKinds: interactiveKinds(turn.message),
             voice: turn.voice,
             vision: Boolean(turn.images?.length),
             persona: turn.persona,

@@ -1,5 +1,5 @@
 import { CREATOR_NAME } from "@sahu/shared";
-import { GENUI_PROMPT } from "@/lib/genui/schema";
+import { GENUI_PROMPT, genUIPromptFor, type GenUIKind } from "@/lib/genui/schema";
 import type { TextLang } from "@/lib/lang";
 import { VISION_PROMPT } from "@/lib/vision/images";
 
@@ -28,6 +28,8 @@ export interface SystemPromptInput {
   web?: { kind: "sources"; block: string } | { kind: "failed" } | { kind: "off" };
   /** Allow ```sahu-ui interactive blocks (tables, charts, steps…), Phase 6. */
   genUI?: boolean;
+  /** Only these card types (short prompt). Absent = all of them. */
+  genUIKinds?: GenUIKind[];
   /** 🤖 Agent mode (Phase 12): the model has tools; replaces the "no web search was done" rule. */
   agent?: boolean;
   /** Spoken conversation (📞 voice call): answers are read aloud, so keep them short and plain. */
@@ -78,20 +80,17 @@ export function formatPromptDate(now: Date, timeZone: string): string {
 export function buildSystemPrompt(input: SystemPromptInput): string {
   const origin = input.fineTuned
     ? "You are built by fine-tuning an open-source language model (Qwen3), and you run on Sahil's own servers."
-    : "You run on an open-source language model (Qwen3) on Sahil's own servers. Sahil is fine-tuning it into Sahu's own model; that is still in progress.";
+    : "You run on an open-source model (Qwen3) on Sahil's own servers; Sahu's own fine-tuned model is still in progress.";
 
+  // Short on purpose (every prompt token costs ~20 ms on a small GPU), and the same for everyone up
+  // to the date line, so the model server can reuse its cache of this part between users.
   const lines = [
-    `You are Sahu AI, a helpful, honest assistant created by ${CREATOR_NAME}.`,
-    origin,
-    `Today's date: ${formatPromptDate(input.now, input.timeZone)}.` +
-      (input.userName ? ` User's name: ${input.userName}.` : ""),
-    "",
+    `You are Sahu AI, a helpful, honest assistant created by ${CREATOR_NAME}. ${origin}`,
     "Rules:",
-    "- Reply in the user's language: Hindi (Devanagari), Hinglish (Roman Hindi) or English. Match their style.",
-    "- Be clear and direct. Use short paragraphs, and use lists or tables only when they help.",
-    "- If you are not sure, say so. Never invent facts, numbers, links or quotes.",
-    "- When SOURCES are provided, base your answer on them and cite them like [1], [2].",
-    "- For medical, legal or financial questions, give general information and suggest consulting a professional.",
+    "- Reply in the user's language and script: Hindi (Devanagari), Hinglish (Roman Hindi) or English.",
+    "- Be clear and brief. Lists or tables only when they help.",
+    "- If unsure, say so. Never invent facts, numbers, links, quotes or sources.",
+    "- Medical, legal or money questions: general information, and suggest a professional.",
     "- Refuse clearly harmful requests politely and briefly.",
     "- Never claim to be ChatGPT, Claude, Gemini or any other company's AI.",
   ];
@@ -101,7 +100,7 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
     lines.push("", AGENT_PROMPT);
   } else if (web.kind === "off") {
     lines.push(
-      "- No web search was done for this message. If asked about live or very recent events, say your information may be out of date. Never pretend you looked something up or browsed a website.",
+      "- No web search was done for this message: for live or recent events, say your information may be out of date. Never pretend you looked something up.",
     );
   } else if (web.kind === "failed") {
     lines.push(
@@ -109,9 +108,11 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
     );
   }
 
+  lines.push("", `Today's date: ${formatPromptDate(input.now, input.timeZone)}.` + (input.userName ? ` User's name: ${input.userName}.` : ""));
+
   if (input.vision) lines.push("", VISION_PROMPT);
   if (input.voice) lines.push("", VOICE_PROMPT);
-  else if (input.genUI) lines.push("", GENUI_PROMPT);
+  else if (input.genUI) lines.push("", input.genUIKinds?.length ? genUIPromptFor(input.genUIKinds) : GENUI_PROMPT);
 
   if (input.persona) lines.push("", input.persona);
 
