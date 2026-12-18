@@ -35,6 +35,7 @@ import { buildAgentDeps } from "@/lib/agent/server";
 import { agentPersonaPrompt, getUsableAgent } from "@/lib/agents/repo";
 import { parseImageDataUrl, pickVisionModel } from "@/lib/vision/images";
 import { createChatGuard } from "@/lib/guard";
+import { formatLessons, relevantLessons } from "@/lib/learning/lessons";
 import { sameModel } from "@/lib/llm/registry";
 
 export const runtime = "nodejs";
@@ -148,6 +149,11 @@ export async function POST(req: NextRequest) {
       signal: AbortSignal.timeout(8000),
     });
 
+    // 🎓 Continuous learning: corrected answers to similar questions (never for photo turns).
+    const lessons = turnImages.length
+      ? undefined
+      : formatLessons(await relevantLessons(db, getEmbedder(), user.id, userMessage.content, AbortSignal.timeout(8000)).catch(() => []));
+
     const conversationId = conversation.id;
     const assistantMessageId = crypto.randomUUID();
 
@@ -212,6 +218,7 @@ export async function POST(req: NextRequest) {
         documentIds: turnDocs.ready.map((d) => d.id),
         images: seeing ? turnImages : undefined,
         persona: agentRow ? agentPersonaPrompt(agentRow) : undefined,
+        lessons,
       },
       {
         provider,

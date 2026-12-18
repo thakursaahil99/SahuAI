@@ -38,6 +38,8 @@ export interface SystemPromptInput {
   vision?: boolean;
   /** How the user wrote this message (lib/lang). Small models otherwise answer Roman Hindi in Devanagari. */
   userLang?: TextLang;
+  /** Corrected answers to similar questions (lib/learning), a formatted block. */
+  lessons?: string;
   /** 🤖 Custom Sahu Agent block (Phase 16, lib/agents agentPersonaPrompt). */
   persona?: string;
 }
@@ -116,6 +118,7 @@ export function buildSystemPrompt(input: SystemPromptInput): string {
   if (input.memories?.length) {
     lines.push("", "Things the user asked you to remember:", ...input.memories.map((m) => `- ${m}`));
   }
+  if (input.lessons) lines.push("", input.lessons);
   if (input.conversationSummary) {
     lines.push("", "Summary of the earlier conversation:", input.conversationSummary);
   }

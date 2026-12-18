@@ -508,6 +508,34 @@ export const evalRuns = pgTable(
   (t) => [index("eval_runs_model_idx").on(t.model, t.createdAt.desc())],
 );
 
+/**
+ * Lessons (continuous learning): a question + the corrected answer a user wrote after 👎. Used right
+ * away for that user's similar questions; for everyone only if the user allowed training and the
+ * admin approved it ("shared"). Training data for the next model version comes from the same pairs.
+ */
+export const lessons = pgTable(
+  "lessons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Who taught it; null = written by the admin. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** The answer it corrects (unique: editing the better answer updates the lesson). */
+    messageId: uuid("message_id")
+      .unique()
+      .references(() => messages.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    /** private = only its author; pending = waiting for the admin; approved = everyone; rejected = author only. */
+    shared: text("shared").$type<"private" | "pending" | "approved" | "rejected">().notNull().default("private"),
+    /** nomic-embed-text vector of the question, filled lazily. */
+    embedding: vector("embedding", { dimensions: 768 }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("lessons_shared_idx").on(t.shared), index("lessons_user_idx").on(t.userId)],
+);
+
+export type Lesson = typeof lessons.$inferSelect;
 export type GuardEventRow = typeof guardEvents.$inferSelect;
 export type EvalRun = typeof evalRuns.$inferSelect;
 export type User = typeof users.$inferSelect;

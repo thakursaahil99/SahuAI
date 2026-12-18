@@ -18,15 +18,17 @@ import { CopyButton } from "@/components/chat/copy-button";
 import { ChartView } from "@/components/genui/chart";
 import { relativeTime } from "@/lib/time";
 import { EvalsTab } from "./evals-tab";
+import { LearningTab } from "./learning-tab";
 import { McpTab } from "./mcp-tab";
 import { ModelSettings } from "./model-settings";
 import { SafetyTab } from "./safety-tab";
 
-type Tab = "overview" | "users" | "feedback" | "evals" | "safety" | "invites" | "mcp";
+type Tab = "overview" | "users" | "feedback" | "learning" | "evals" | "safety" | "invites" | "mcp";
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "users", label: "Users" },
   { id: "feedback", label: "Feedback" },
+  { id: "learning", label: "Learning" },
   { id: "evals", label: "Evals" },
   { id: "safety", label: "Safety" },
   { id: "invites", label: "Invites" },
@@ -85,6 +87,7 @@ export function AdminView({ me, initialOverview }: { me: PublicUser; initialOver
         {tab === "overview" && <OverviewTab initial={initialOverview} notify={notify} />}
         {tab === "users" && <UsersTab me={me} notify={notify} />}
         {tab === "feedback" && <FeedbackTab notify={notify} />}
+        {tab === "learning" && <LearningTab notify={notify} />}
         {tab === "evals" && <EvalsTab notify={notify} />}
         {tab === "safety" && <SafetyTab notify={notify} />}
         {tab === "invites" && <InvitesTab notify={notify} />}

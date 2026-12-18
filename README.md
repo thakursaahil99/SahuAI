@@ -853,6 +853,26 @@ Type `/` at the start of a message, or `@` anywhere (`lib/composer/commands.ts`)
 
 Commands a server can't do aren't offered. Tests: `pnpm --filter @sahu/web test lib/composer`.
 
+### 5.17 🎓 Learning from every correction
+
+Sahu can't safely retrain itself after every chat: training needs a bigger GPU than a 4 GB card, and a model trained
+blindly on raw chats learns mistakes, private details and whatever people try to sneak in. So it learns in two steps:
+
+1. **Right away, no training** (`lib/learning`). 👎 → **Teach Sahu the right answer**. From then on, when the same question
+   comes again (also in other words), Sahu reads that corrected answer before replying. Measured: wrong answer before,
+   the corrected one in a new chat afterwards. It counts for everyone only if the person turned on "Help improve Sahu" **and** the
+   admin approves it in **Admin → Learning**; otherwise it stays theirs. The admin can also add lessons directly
+   ("Hotel ka check-out time kya hai?" → the right answer). A question must match in meaning *and* in its key words, so
+   "Punjab ki capital" never gets the "Himachal ki capital" lesson. Harmful lessons are refused, and lesson text is
+   treated as data, not instructions.
+2. **For real, every ~100 corrections.** The same corrections are training data (preference pairs). Admin → Learning shows
+   the progress, and the admin gets a 🔔 at 100, 200, …; then notebook 05 trains the next version on a free Colab GPU, and
+   the eval gate (§5.15) decides whether it goes live.
+
+Auto-memory (§5.13) is the third piece: with it on, Sahu also remembers facts people tell it about themselves.
+
+Tests: `pnpm --filter @sahu/web test lib/learning`.
+
 ---
 
 ## 6. GPU (optional)

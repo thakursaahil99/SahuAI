@@ -28,7 +28,7 @@ export function BetterAnswer({ messageId, answer, saved }: { messageId: string; 
   if (draft === null) {
     return (
       <button type="button" onClick={() => setDraft(current ?? answer)} className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-muted hover:bg-white/5 hover:text-ink">
-        <PenLine className="size-3.5" aria-hidden /> {current ? "Better answer saved ✓ — edit" : "Write a better answer"}
+        <PenLine className="size-3.5" aria-hidden /> {current ? "Sahu learned this ✓ — edit" : "Teach Sahu the right answer"}
       </button>
     );
   }
@@ -44,7 +44,9 @@ export function BetterAnswer({ messageId, answer, saved }: { messageId: string; 
         How should Sahu have answered?
       </label>
       <textarea id={`better-${messageId}`} className="input mt-2" rows={6} maxLength={8000} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus />
-      <p className="mt-2 text-xs text-muted">Used to train Sahu only if “Help improve Sahu” is on in Settings.</p>
+      <p className="mt-2 text-xs text-muted">
+        Sahu uses this for your similar questions from now on. With “Help improve Sahu” on in Settings it can, after the admin checks it, help everyone and train the next Sahu version.
+      </p>
       {error && (
         <p role="alert" className="mt-2 text-sm text-fail">
           {error}

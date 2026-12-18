@@ -94,6 +94,8 @@ export interface ChatTurn {
   images?: string[];
   /** 🤖 Custom Sahu Agent instructions for the system prompt, Phase 16. */
   persona?: string;
+  /** Corrected answers to similar questions (continuous learning), a formatted block. */
+  lessons?: string;
 }
 
 export type ChatOutcome = "done" | "stopped" | "error";
@@ -229,6 +231,7 @@ export function createChatStream(
               voice: turn.voice,
               agent: true,
               persona: turn.persona,
+              lessons: turn.lessons,
               userLang: detectLang(turn.message),
             }),
             history: turn.history,
@@ -315,6 +318,7 @@ export function createChatStream(
             voice: turn.voice,
             vision: Boolean(turn.images?.length),
             persona: turn.persona,
+            lessons: turn.lessons,
             userLang: detectLang(turn.message),
             web,
           };
