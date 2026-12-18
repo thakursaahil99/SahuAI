@@ -1,8 +1,12 @@
-import { FileText, Globe, Languages, Lock, Mic, Server, Bot } from "lucide-react";
+import { ArrowRight, BookOpenText, Bot, FileText, Globe, GraduationCap, Languages, Lock, Mic, Server } from "lucide-react";
 import Link from "next/link";
 import type { ComponentType } from "react";
-import { CREATOR_NAME, PRODUCT_NAME, TAGLINE } from "@sahu/shared";
-import { SahuOrb } from "@/components/orb/sahu-orb";
+import { CREATOR_NAME, PRODUCT_NAME } from "@sahu/shared";
+import { HeroScene } from "@/components/landing/hero-scene";
+import { ShowcaseSlider } from "@/components/landing/showcase-slider";
+import { TiltCard } from "@/components/landing/tilt-card";
+import { UseCases } from "@/components/landing/use-cases";
+import { WordRotator } from "@/components/landing/word-rotator";
 import { InstallButton } from "@/components/pwa/install-button";
 import { SessionResume } from "./session-resume";
 
@@ -10,116 +14,235 @@ type Icon = ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
 
 /** Live vs. coming: the landing page must not promise features that aren't built yet. */
 const FEATURES: { icon: Icon; title: string; body: string; soon?: boolean }[] = [
-  { icon: Server, title: "Your own AI", body: "Open-source models on your own server. No OpenAI or Google APIs." },
-  { icon: Languages, title: "English · Hindi · Hinglish", body: "Answers in whatever language you ask in." },
-  { icon: Globe, title: "Web search", body: "Fresh information from the web, with sources [1] [2]." },
-  { icon: Lock, title: "Private", body: "Your chats and documents never leave the server. No tracking." },
-  { icon: FileText, title: "Chat with documents", body: "Upload a PDF or DOCX and ask questions — answers cite page numbers." },
-  { icon: Mic, title: "Voice", body: "Talk and listen — English and Hindi voices.", soon: true },
-  { icon: Bot, title: "Sahu Agents", body: "Custom assistants for your own work.", soon: true },
+  { icon: Server, title: "Your own AI", body: "Open-source models on Sahu's own server. No OpenAI or Google APIs." },
+  { icon: Languages, title: "English · हिंदी · Hinglish", body: "Answers in whatever language and style you ask in." },
+  { icon: Globe, title: "Web search", body: "Fresh information from the web, every fact with its source." },
+  { icon: FileText, title: "Chat with documents", body: "PDF, Word, Excel: answers point to the exact page." },
+  { icon: BookOpenText, title: "Deep Research", body: "Cited reports from many sources, made in the background." },
+  { icon: Bot, title: "Sahu Agents", body: "Your own assistants with their own tools and files." },
+  { icon: GraduationCap, title: "Learns from you", body: "Correct an answer once, and Sahu remembers it next time." },
+  { icon: Lock, title: "Private by design", body: "Chats are stored only on Sahu's own server. No ads, no tracking." },
+  { icon: Mic, title: "Voice", body: "Talk and listen, in English and Hindi.", soon: true },
 ];
+
+const MARQUEE = ["English", "हिंदी", "Hinglish", "Web search", "PDF · Word · Excel", "Deep Research", "Agents", "Canvas", "Memory", "Python", "Offline mode", "Open source"];
 
 const STEPS = [
-  { n: 1, title: "Create an account", body: "Just an email and password. No Google login, no tracking." },
-  { n: 2, title: "Ask", body: "Type your question. Sahu searches the web when it needs to." },
-  { n: 3, title: "Install", body: "Like an app on your phone or PC. No app store needed." },
+  { n: 1, title: "Create an account", body: "Just an email and a password. No Google login, no tracking." },
+  { n: 2, title: "Ask anything", body: "Type, attach a file or paste a photo. Sahu searches the web when it needs to." },
+  { n: 3, title: "Install it", body: "Add it to your phone or PC like an app. No app store needed." },
 ];
 
-/** Public landing page (build prompt §11.11). Server component; only small bits are client-side. */
+const FAQ = [
+  ["Is it free?", "Yes. Create an account and start asking. There is a fair daily limit so everyone gets a turn."],
+  ["Is it ChatGPT?", `No. ${PRODUCT_NAME} is its own assistant, built by ${CREATOR_NAME} on open-source models (Qwen) that run on Sahu's own server.`],
+  ["Who can see my chats?", "Only you. Chats are stored on Sahu's own server and aren't sold or used for ads. You can download or delete everything in Settings."],
+  ["Does it work in Hindi?", "Yes: English, Hindi (Devanagari) and Hinglish. It answers in the language you ask in."],
+  ["Can it make mistakes?", "Yes, like every AI. For important things, check the sources it shows, or ask it to search the web."],
+] as const;
+
+/** Public landing page (build prompt §11.11). Server-rendered; the moving parts are small client islands. */
 export function Landing() {
   return (
-    <div className="min-h-dvh">
+    <div className="landing min-h-dvh overflow-x-clip">
       <SessionResume />
-      <header className="mx-auto flex max-w-6xl items-center justify-between px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
-        <span className="flex items-center gap-2 text-lg font-semibold">
-          <span aria-hidden className="size-7 rounded-full bg-gradient-to-br from-primary to-primary-2" />
-          {PRODUCT_NAME}
-        </span>
-        <nav aria-label="Account" className="flex items-center gap-2">
-          <Link href="/login" className="rounded-full px-4 py-2 text-sm text-muted hover:text-ink">
-            Login
+      <header className="landing-nav">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
+          <Link href="/" className="flex items-center gap-2 text-lg font-semibold">
+            <span aria-hidden className="size-7 rounded-full bg-gradient-to-br from-primary to-primary-2 shadow-[0_0_20px_rgb(124_108_255/0.6)]" />
+            {PRODUCT_NAME}
           </Link>
-          <Link href="/signup" className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium hover:bg-white/15">
-            Sign up
-          </Link>
-        </nav>
+          <nav aria-label="Page" className="hidden items-center gap-7 text-sm text-muted md:flex">
+            <a href="#tour" className="hover:text-ink">
+              Product
+            </a>
+            <a href="#features" className="hover:text-ink">
+              Features
+            </a>
+            <a href="#faq" className="hover:text-ink">
+              FAQ
+            </a>
+          </nav>
+          <nav aria-label="Account" className="flex items-center gap-2">
+            <Link href="/login" className="rounded-full px-4 py-2 text-sm text-muted hover:text-ink">
+              Login
+            </Link>
+            <Link href="/signup" className="rounded-full bg-ink px-4 py-2 text-sm font-medium text-bg hover:opacity-90">
+              Sign up
+            </Link>
+          </nav>
+        </div>
       </header>
 
       <main>
-        <section className="mx-auto flex max-w-4xl flex-col items-center gap-6 px-5 pt-16 pb-20 text-center md:pt-24">
-          <SahuOrb size={128} still />
-          <h1 className="text-4xl leading-tight font-semibold tracking-tight md:text-6xl">
-            <span className="bg-gradient-to-r from-primary to-primary-2 bg-clip-text text-transparent">{PRODUCT_NAME}</span>
-            <br />
-            your own AI
-          </h1>
-          <p className="max-w-xl text-lg text-muted">{TAGLINE}. 100% self-hosted, built on open-source models.</p>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href="/signup"
-              className="rounded-full bg-gradient-to-r from-primary to-primary-2 px-6 py-3 font-medium text-white shadow-lg shadow-primary/30 hover:opacity-95"
-            >
-              Get started — it's free →
-            </Link>
+        {/* ── Hero ── */}
+        <section className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pt-10 pb-16 md:pt-16 lg:grid-cols-[1.05fr_1fr] lg:pb-24">
+          <div className="fade-up text-center lg:text-left">
+            <p className="glass mx-auto inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs text-muted lg:mx-0">
+              <span className="size-1.5 rounded-full bg-ok shadow-[0_0_8px_var(--color-ok)]" /> Built in India · runs on open-source models
+            </p>
+            <h1 className="mt-5 text-5xl leading-[1.05] font-semibold tracking-tight md:text-7xl">
+              Your own AI,
+              <br />
+              <span className="sr-only">for study, work and every question</span>
+              <span aria-hidden>
+                <WordRotator words={["for study.", "for work.", "in Hinglish.", "for everyone."]} />
+              </span>
+            </h1>
+            <p className="mx-auto mt-5 max-w-xl text-lg text-muted lg:mx-0">Ask in English, हिंदी or Hinglish. Get answers with sources, help with your documents, and an assistant that learns from you.</p>
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+              <Link href="/signup" className="btn-primary group">
+                Get started, it&apos;s free <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </Link>
+              <a href="#tour" className="glass rounded-full px-6 py-3 font-medium hover:bg-white/10">
+                See how it works
+              </a>
+            </div>
+            <div className="mt-3 flex min-h-11 justify-center lg:justify-start">
+              <InstallButton />
+            </div>
           </div>
-          {/* Own row with reserved height: the button only appears once the browser offers installing. */}
-          <div className="flex min-h-11 justify-center">
-            <InstallButton />
-          </div>
+          <HeroScene />
         </section>
 
-        <section aria-labelledby="features-title" className="mx-auto max-w-6xl px-5 pb-20">
-          <h2 id="features-title" className="mb-8 text-center text-2xl font-semibold md:text-3xl">
-            What it can do
-          </h2>
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* ── What it does, moving strip ── */}
+        <div className="marquee" aria-hidden>
+          <div className="marquee-track">
+            {[...MARQUEE, ...MARQUEE].map((m, n) => (
+              <span key={n} className="flex items-center gap-10">
+                {m}
+                <span className="text-primary">✦</span>
+              </span>
+            ))}
+          </div>
+        </div>
+
+        {/* ── Product tour slider ── */}
+        <section id="tour" aria-labelledby="tour-title" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-24">
+          <div className="mx-auto mb-10 max-w-2xl text-center">
+            <h2 id="tour-title" className="text-3xl font-semibold tracking-tight md:text-5xl">
+              One assistant. <span className="text-gradient">Many superpowers.</span>
+            </h2>
+            <p className="mt-3 text-lg text-muted">A quick look at what Sahu does every day.</p>
+          </div>
+          <ShowcaseSlider />
+        </section>
+
+        {/* ── Features ── */}
+        <section id="features" aria-labelledby="features-title" className="mx-auto max-w-6xl scroll-mt-20 px-5 pb-24">
+          <div className="mx-auto mb-12 max-w-2xl text-center">
+            <h2 id="features-title" className="text-3xl font-semibold tracking-tight md:text-5xl">
+              Everything in one place
+            </h2>
+            <p className="mt-3 text-lg text-muted">Thoughtful features, without the clutter.</p>
+          </div>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map(({ icon: Icon, title, body, soon }) => (
-              <li key={title} className="rounded-3xl border border-white/10 bg-panel p-5">
-                <div className="mb-3 flex items-center justify-between">
-                  <Icon className="size-6 text-primary-2" aria-hidden />
-                  {soon && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">Coming soon</span>}
-                </div>
-                <h3 className="font-medium">{title}</h3>
-                <p className="mt-1 text-sm text-muted">{body}</p>
+              <li key={title}>
+                <TiltCard className="h-full">
+                  <div className="mb-5 flex items-center justify-between">
+                    <span className="icon-tile">
+                      <Icon className="size-5" aria-hidden />
+                    </span>
+                    {soon && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">Coming soon</span>}
+                  </div>
+                  <h3 className="text-lg font-semibold">{title}</h3>
+                  <p className="mt-1.5 text-muted">{body}</p>
+                </TiltCard>
               </li>
             ))}
           </ul>
         </section>
 
-        <section aria-labelledby="how-title" className="mx-auto max-w-4xl px-5 pb-20">
-          <h2 id="how-title" className="mb-8 text-center text-2xl font-semibold md:text-3xl">
-            How it works
+        {/* ── Numbers band ── */}
+        <section aria-label="Sahu in numbers" className="mx-auto max-w-6xl px-5 pb-24">
+          <dl className="stat-band grid grid-cols-2 gap-y-8 md:grid-cols-4">
+            {[
+              ["3", "languages"],
+              ["100%", "self-hosted"],
+              ["0", "ads or trackers"],
+              ["₹0", "to start"],
+            ].map(([v, l]) => (
+              <div key={l} className="text-center">
+                <dt className="sr-only">{l}</dt>
+                <dd className="text-gradient text-4xl font-semibold tracking-tight md:text-5xl">{v}</dd>
+                <dd className="mt-1 text-sm text-muted">{l}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* ── Use cases slider ── */}
+        <section aria-labelledby="cases-title" className="mx-auto max-w-6xl px-5 pb-24">
+          <UseCases />
+        </section>
+
+        {/* ── How it works ── */}
+        <section aria-labelledby="how-title" className="mx-auto max-w-5xl px-5 pb-24">
+          <h2 id="how-title" className="mb-12 text-center text-3xl font-semibold tracking-tight md:text-5xl">
+            Start in a minute
           </h2>
-          <ol className="grid gap-4 md:grid-cols-3">
+          <ol className="steps grid gap-6 md:grid-cols-3">
             {STEPS.map((s) => (
-              <li key={s.n} className="rounded-3xl border border-white/10 bg-panel p-5">
-                <span className="grid size-9 place-items-center rounded-full bg-primary/20 font-semibold">{s.n}</span>
-                <h3 className="mt-3 font-medium">{s.title}</h3>
-                <p className="mt-1 text-sm text-muted">{s.body}</p>
+              <li key={s.n} className="relative text-center">
+                <span className="step-dot">{s.n}</span>
+                <h3 className="mt-5 text-lg font-semibold">{s.title}</h3>
+                <p className="mt-1.5 text-muted">{s.body}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section aria-labelledby="about-title" className="mx-auto max-w-3xl px-5 pb-20 text-center">
-          <h2 id="about-title" className="text-2xl font-semibold">
-            Who built it
+        {/* ── FAQ ── */}
+        <section id="faq" aria-labelledby="faq-title" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-24">
+          <h2 id="faq-title" className="mb-8 text-center text-3xl font-semibold tracking-tight md:text-5xl">
+            Questions
           </h2>
-          <p className="mt-3 text-muted">
-            {PRODUCT_NAME} was built by <strong className="text-ink">{CREATOR_NAME}</strong> on open-source language models
-            (Qwen3). It is not ChatGPT, Claude or Gemini — it's an AI of its own, running on its own server.
-          </p>
+          <div className="divide-y divide-white/10 rounded-3xl border border-white/10 bg-panel">
+            {FAQ.map(([q, a]) => (
+              <details key={q} className="faq group px-6">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-5 font-medium">
+                  {q}
+                  <span aria-hidden className="text-xl text-muted transition-transform group-open:rotate-45">
+                    +
+                  </span>
+                </summary>
+                <p className="pb-5 text-muted">{a}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+
+        {/* ── Closing CTA ── */}
+        <section className="mx-auto max-w-6xl px-5 pb-24">
+          <div className="cta-band">
+            <h2 className="text-3xl font-semibold tracking-tight md:text-5xl">Say namaste to {PRODUCT_NAME}.</h2>
+            <p className="mx-auto mt-3 max-w-xl text-lg text-muted">Free to start. Your chats stay yours.</p>
+            <Link href="/signup" className="btn-primary group mt-8">
+              Create your free account <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            </Link>
+          </div>
         </section>
       </main>
 
-      <footer className="border-t border-white/5 px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center text-sm text-muted">
-        <p>
-          © {new Date().getFullYear()} {PRODUCT_NAME} ·{" "}
-          <Link href="/status" className="hover:text-ink">
-            System status
-          </Link>
-        </p>
-        <p className="mt-1">Sahu AI can make mistakes. Check important information.</p>
+      <footer className="border-t border-white/5 px-5 py-10 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 text-sm text-muted md:flex-row">
+          <p className="flex items-center gap-2">
+            <span aria-hidden className="size-5 rounded-full bg-gradient-to-br from-primary to-primary-2" />© {new Date().getFullYear()} {PRODUCT_NAME} · Built by {CREATOR_NAME}
+          </p>
+          <nav aria-label="Footer" className="flex gap-6">
+            <Link href="/login" className="hover:text-ink">
+              Login
+            </Link>
+            <Link href="/offline" className="hover:text-ink">
+              Offline mode
+            </Link>
+            <Link href="/status" className="hover:text-ink">
+              System status
+            </Link>
+          </nav>
+        </div>
+        <p className="mt-4 text-center text-xs text-muted">{PRODUCT_NAME} can make mistakes. Check important information.</p>
       </footer>
     </div>
   );
