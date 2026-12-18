@@ -48,6 +48,7 @@ export async function getModelSetup(db: Db): Promise<{ choice: ModelChoice; capa
   const cfg = {
     ollamaUrl: trimUrl(env.OLLAMA_URL),
     mainModel: env.OLLAMA_CHAT_MODEL,
+    deepModel: env.OLLAMA_DEEP_MODEL,
     whisperUrl: env.WHISPER_URL || undefined,
     piperUrl: env.PIPER_URL || undefined,
     imageGenUrl: env.IMAGE_GEN_URL,
@@ -57,7 +58,7 @@ export async function getModelSetup(db: Db): Promise<{ choice: ModelChoice; capa
     getModelOverrides(db).catch(() => ({})), // no DB yet → just .env
   ]);
   const choice = resolveModelChoice(
-    { main: env.OLLAMA_CHAT_MODEL, fast: env.OLLAMA_FAST_MODEL ?? null },
+    { main: env.OLLAMA_CHAT_MODEL, fast: env.OLLAMA_FAST_MODEL ?? null, deep: env.OLLAMA_DEEP_MODEL ?? null },
     overrides,
     caps.installedModels,
   );

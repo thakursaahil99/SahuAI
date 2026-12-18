@@ -21,6 +21,11 @@ const envSchema = z.object({
    * (OLLAMA_CHAT_MODEL_LITE is different: the main model of the Docker cpu-lite profile.)
    */
   OLLAMA_FAST_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
+  /**
+   * 🧠 Model for "Deep think" when the main model can't think (e.g. main = qwen3:4b-instruct for speed,
+   * deep = qwen3:4b). Empty = Deep think uses the main model.
+   */
+  OLLAMA_DEEP_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
   /** 📷 Vision model for photo questions (Phase 14). Empty = the first installed model that can see. */
   OLLAMA_VISION_MODEL: z.preprocess(emptyAsUndefined, z.string().min(1).optional()),
   /** 🎨 Image service (infra/image-gen, GPU machine). Empty = image generation hidden. */

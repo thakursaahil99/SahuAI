@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import os from "node:os";
 import { imageServiceHealthy } from "@/lib/imagegen";
-import { describeModel, type Capability } from "./registry";
+import { describeModel, sameModel, type Capability } from "./registry";
 
 /**
  * Capability flags (build prompt §14.1): what THIS server can do right now.
@@ -76,6 +76,8 @@ async function listInstalled(ollamaUrl: string, f: typeof fetch): Promise<string
 
 export interface CapabilityConfig {
   mainModel: string;
+  /** OLLAMA_DEEP_MODEL: Deep think works when this one can think, even if the main model can't. */
+  deepModel?: string;
   whisperUrl?: string;
   piperUrl?: string;
   /** 🎨 infra/image-gen service (Phase 14). */
@@ -93,6 +95,8 @@ export function computeFeatures(
   return {
     deepThink: has(cfg.mainModel, "thinking")
       ? { available: true, detail: `${cfg.mainModel} can think step by step` }
+      : cfg.deepModel && has(cfg.deepModel, "thinking") && hw.installedModels?.some((t) => sameModel(t, cfg.deepModel!))
+        ? { available: true, detail: `Deep think uses ${cfg.deepModel}` }
       : { available: false, detail: `${cfg.mainModel} has no thinking mode` },
     tools: has(cfg.mainModel, "tools")
       ? { available: true, detail: `${cfg.mainModel} supports tool calling` }

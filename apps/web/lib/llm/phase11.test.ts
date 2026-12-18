@@ -88,7 +88,7 @@ describe("model overrides", () => {
   const env = { main: "qwen3:4b", fast: null };
 
   it("uses .env without overrides", () => {
-    expect(resolveModelChoice(env, {}, installed)).toEqual({ main: "qwen3:4b", fast: null });
+    expect(resolveModelChoice(env, {}, installed)).toEqual({ main: "qwen3:4b", fast: null, deep: null });
   });
 
   it("applies installed overrides and ignores missing ones", () => {

@@ -29,7 +29,7 @@ export async function getModelOverrides(db: Db): Promise<ModelOverrides> {
 
 /** Pure: env defaults + overrides + what's installed → the models to use. */
 export function resolveModelChoice(
-  env: { main: string; fast?: string | null },
+  env: { main: string; fast?: string | null; deep?: string | null },
   overrides: ModelOverrides,
   installed: readonly string[] | null,
 ): ModelChoice {
@@ -38,7 +38,7 @@ export function resolveModelChoice(
   const main = usable(overrides.main) ? overrides.main : env.main;
   // "" stored by the admin = explicitly no fast model.
   const fast = overrides.fast === "" ? null : usable(overrides.fast) ? overrides.fast : env.fast || null;
-  return { main, fast };
+  return { main, fast, deep: usable(env.deep) ? env.deep : null };
 }
 
 /** Saves (or clears, with null) the admin's model choices. */

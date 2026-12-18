@@ -30,6 +30,8 @@ export interface ModelChoice {
   main: string;
   /** Optional small model for easy messages and helper calls. */
   fast?: string | null;
+  /** Optional model for Deep think (one that can reason step by step). */
+  deep?: string | null;
 }
 
 export interface RouteResult {
@@ -60,7 +62,7 @@ export function routeModel(input: RouteInput, choice: ModelChoice, installed: re
     if (fastUsable) return { model: fast, reason: "helper" };
     return { model: choice.main, reason: fast ? "fast-not-installed" : "default" };
   }
-  if (input.deepThink) return { model: choice.main, reason: "deep" };
+  if (input.deepThink) return { model: choice.deep && isInstalled(choice.deep) ? choice.deep : choice.main, reason: "deep" };
   if (input.agent) return { model: choice.main, reason: "agent" };
   if (fastUsable && !input.hasDocuments && !input.forcedSearch && isEasyMessage(input.message ?? "")) {
     return { model: fast, reason: "easy" };
